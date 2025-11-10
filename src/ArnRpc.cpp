@@ -66,19 +66,6 @@ ArnRpc::RpcTypeInfo  ArnRpc::_rpcTypeInfoTab[] = {
 
 
 //! \cond ADV
-class ArnRpcReceiverStorage : public QObject
-{
-public:
-    ArnRpc*  _rpcSender;
-
-    explicit  ArnRpcReceiverStorage( QObject* parent) :
-        QObject( parent)
-    {
-        _rpcSender = 0;
-    }
-};
-
-
 class ArnDynamicSignals : public QObject
 {
 public:
@@ -725,7 +712,7 @@ void  ArnRpc::pipeInput( const QByteArray& data)
     int  argc = 0;
 
     if (d->_isIncludeSender) {
-        argInfo[ argc].arg = Q_ARG( ArnRpc*, this);
+        argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", this);
         ++argc;
     }
 

@@ -37,6 +37,21 @@
 #include <QPointer>
 
 
+class ArnRpcReceiverStorage : public QObject
+{
+    Q_OBJECT
+
+public:
+    ArnRpc*  _rpcSender;
+
+    explicit  ArnRpcReceiverStorage( QObject* parent) :
+        QObject( parent)
+    {
+        _rpcSender = 0;
+    }
+};
+
+
 class ArnRpcPrivate
 {
     friend class ArnRpc;

@@ -39,6 +39,7 @@ win32 {
 
 greaterThan(QT_MAJOR_VERSION, 5) {
     TARGET = Arn6
+    CONFIG += c++17
 } else {
     greaterThan(QT_MAJOR_VERSION, 4) {
         TARGET = Arn5
