@@ -755,8 +755,11 @@ bool  XStringMap::fromXString( const QByteArray& inXString, int size)
         if (startPos >= size) {     // if past end of line, finished
             break;
         }
-        while ( inXString.at( startPos) == ' ') {   // Skip leading space before key (only possible by manual coding)
+        while ((startPos < size) && (inXString.at( startPos) == ' ')) {   // Skip leading space before key (only possible by manual coding)
             ++startPos;
+        }
+        if (startPos >= size) {     // Only trailing space left
+            break;
         }
 
         // Start getting key
@@ -777,8 +780,10 @@ bool  XStringMap::fromXString( const QByteArray& inXString, int size)
                 if ((posFrSt > posEq) && (posFrSt < size - 1)) {
                     frameLen = inXString.mid( posEq + 1, posFrSt - posEq - 1).toInt( &frameLenOk);
                 }
-                int  posFrEn = posFrSt + frameLen + 1;
-                if (frameLenOk && (posFrEn < size) && (inXString.at( posFrEn) == '>')) {
+                if (!frameLenOk || (frameLen < 0) || (frameLen > size - posFrSt - 2))
+                    return false;  // Bad frame length, can't recover
+                int  posFrEn = posFrSt + frameLen + 1;  // Always < size
+                if (inXString.at( posFrEn) == '>') {
                     keyOrgLen = posEq - startPos - 1;
                     startPos  = posFrSt + 1;  // past '<'
                     posSep    = posFrEn + 1;  // past '>'

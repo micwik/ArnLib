@@ -721,7 +721,7 @@ void  ArnRpc::pipeInput( const QByteArray& data)
     while (index > 0) {
         if (index >= xsmCall.size())
             break;  // End of args
-        if (argc > 10) {
+        if (argc >= 10) {  // Max 10 args (argInfo 0..9, argOrder[10], invokeMethod)
             errorLog( QString(tr("To many args:") + QString::number( argc))
                       + tr(" method=") + methodName.constData(),
                       ArnError::RpcReceiveError);
@@ -929,6 +929,12 @@ bool  ArnRpc::argLogic( ArgInfo* argInfo, char* argOrder, int& argc, const QByte
     QList<QByteArray>  parNames = method.parameterNames();
     QList<QByteArray>  parTypes = method.parameterTypes();
     int  parCount = parNames.size();
+    if (parCount > 10) {  // argOrder[10] and invokeMethod limit
+        errorLog( QString(tr("To many parameters:") + QString::number( parCount))
+                  + tr(" method=") + methodName.constData(),
+                  ArnError::RpcReceiveError);
+        return false;
+    }
     int  defArgIndex = 10;
     for (int parIndex = 0; parIndex < parCount; ++parIndex) {
         bool  match = false;

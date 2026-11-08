@@ -1,0 +1,310 @@
+# ArnLib – Improvement & Bug Review
+
+Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-08
+Scope: everything under `src/` (core, sync/network, client/server, persist, RPC, zeroconf/discover, script/QML), plus build files and tests.
+
+**Constraint:** Qt 4, 5 and 6 must all stay supported. Every suggested fix below is meant to work with all three. Use `#if QT_VERSION` guards or `ArnCompat` where the APIs differ, and avoid C++11-only syntax in code that Qt4 builds compile.
+
+---
+
+## Checklist
+
+Tick the items you want done. IDs refer to the [details](#details) sections.
+
+### Critical
+- [x] **C1** ArnLink destructor deletes the static `nullArnLinkList`, so every leaf delete crashes (regression from a2ce925) – [src/ArnLink.cpp:98](../src/ArnLink.cpp#L98) – fixed
+- [x] **C2** XStringMap frame parsing trusts the network length: out-of-bounds read and infinite loop (DoS before login) – [src/ArnXStringMap.cpp:777](../src/ArnXStringMap.cpp#L777) – fixed
+- [x] **C3** ArnRpc off-by-one on argument count: stack out-of-bounds read (remote crash) – [src/ArnRpc.cpp:724](../src/ArnRpc.cpp#L724) – fixed
+- [x] **C4** Persist SAPI path traversal (`..`) lets a remote client delete, create or overwrite files outside the persist dir – [src/ArnPersist.cpp:1053](../src/ArnPersist.cpp#L1053) – fixed
+
+### High
+- [ ] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107)
+- [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
+- [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
+- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889)
+- [ ] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600)
+- [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
+- [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
+
+### Medium
+- [ ] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
+- [ ] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
+- [ ] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
+- [ ] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
+- [ ] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
+- [ ] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
+- [ ] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
+- [ ] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
+- [ ] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
+- [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
+- [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
+- [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
+
+### Low
+- [ ] **L1** Traffic counters truncated to 32 bits – [src/ArnSync.cpp:263](../src/ArnSync.cpp#L263)
+- [ ] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
+- [ ] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1264](../src/ArnSync.cpp#L1264)
+- [ ] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:468](../src/ArnServer.cpp#L468)
+- [ ] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
+- [ ] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:462](../src/ArnM.cpp#L462)
+- [ ] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
+- [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
+- [ ] **L9** `ArnClientPrivate` destructor deletes the socket before ArnSync – [src/ArnClient.cpp:147](../src/ArnClient.cpp#L147)
+
+### Portability (Qt4/5/6) & maintenance
+- [ ] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463)
+- [ ] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
+- [ ] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
+- [ ] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
+- [ ] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
+- [ ] **P6** Stale in-source Qt5 build outputs break Qt6 shadow builds of the tests – [tests/ArnUtest1/](../tests/ArnUtest1/)
+
+---
+
+## Details
+
+### C1 – ArnLink destructor deletes a static object
+**Where:** [src/ArnLink.cpp:61](../src/ArnLink.cpp#L61), [:73](../src/ArnLink.cpp#L73), [:98-99](../src/ArnLink.cpp#L98)
+**Problem:** Leaves (non-folders) get `_children = &nullArnLinkList`, a function-static list shared by all leaves. Commit a2ce925 added `if (_children) delete _children;` to the destructor, so it now runs `delete` on that static object for every leaf. The same happens for the twin through `delete _twin`.
+**Impact:** Heap corruption or a crash the first time any leaf is destroyed (`destroyLink`, network delete, persist remove, twin cleanup).
+**Fix:**
+```cpp
+if (_isFolder)
+    delete _children;  // Children is already empty
+```
+**Status – fixed:** `if (_isFolder && _children)` at [src/ArnLink.cpp:98](../src/ArnLink.cpp#L98). With the old line, ArnUtest1 aborts with `free(): invalid pointer`; with the fix, all tests pass (Qt 6.6.3).
+
+### C2 – XStringMap frame parsing (network input)
+**Where:** [src/ArnXStringMap.cpp:777-792](../src/ArnXStringMap.cpp#L777), [:810](../src/ArnXStringMap.cpp#L810), [:758](../src/ArnXStringMap.cpp#L758). Called on every received line in [src/ArnSync.cpp:620](../src/ArnSync.cpp#L620), before any access check.
+**Problem:** `frameLen` is parsed with `toInt()` and only checked with `frameLenOk`. A negative value, or a huge one that makes `posFrSt + frameLen + 1` overflow, gives `posFrEn` < `posFrSt`:
+- `inXString.at(posFrEn)` reads out of bounds (negative index).
+- `val.append(ptr, posSep - startPos - 1)` gets a negative length.
+- `startPos = posSep + 1` moves **backwards**, so the parse loops forever and `add()` grows the map until memory runs out.
+
+Line 758 also skips spaces without checking `startPos < size`.
+**Impact:** Any TCP peer can crash or hang the server or client without logging in.
+**Fix:** require `frameLen >= 0 && frameLen <= size - posFrSt - 2` before computing `posFrEn`, and add `startPos < size` to the space-skip loop. Add a unit test with malformed frames.
+**Status – fixed:** the space skip is bounded and breaks at the end of input ([:758](../src/ArnXStringMap.cpp#L758)). The frame length is validated before use, and a bad length returns `false` ([:783](../src/ArnXStringMap.cpp#L783)). Checked with an ad-hoc test (negative, huge and `INT_MAX` lengths, cut-off frames, trailing spaces, empty frames, round trip). That test is not in the repo yet (see P5).
+
+### C3 – ArnRpc argument-count off-by-one
+**Where:** [src/ArnRpc.cpp:724](../src/ArnRpc.cpp#L724), [:736](../src/ArnRpc.cpp#L736), [:749-750](../src/ArnRpc.cpp#L749), [:931-994](../src/ArnRpc.cpp#L931)
+**Problem:** The loop checks `argc > 10` before loading the next argument, so 11 arguments are accepted. `char argOrder[10]` is then read at index 10 in the `importArgData` loop. In the named-argument path (`argLogic`), a receiver method with more than 10 parameters writes past `argOrder[]`, and `defArgIndex` can go past `argInfo[20]`.
+**Impact:** A remote RPC caller (anyone with write access to the pipe) can cause a stack out-of-bounds read or write and a crash.
+**Fix:** use `if (argc >= 10)` and reject methods or calls where `parCount > 10` (Qt's `invokeMethod` supports at most 10 arguments anyway).
+**Status – fixed:** `if (argc >= 10)` at [:724](../src/ArnRpc.cpp#L724), and `argLogic` rejects methods with `parCount > 10` ([:932](../src/ArnRpc.cpp#L932)).
+
+### C4 – Persist SAPI path traversal
+**Where:** `sapiRm` [src/ArnPersist.cpp:1053](../src/ArnPersist.cpp#L1053), `sapiTouch` [:1090](../src/ArnPersist.cpp#L1090), `loadFile` [:921](../src/ArnPersist.cpp#L921), `doArnUpdate` [:409-442](../src/ArnPersist.cpp#L409), `Arn::convertPath` [src/Arn.cpp:148](../src/Arn.cpp#L148)
+**Problem:** Paths received over the persist RPC pipe are turned into file paths with `_persistDir->absoluteFilePath(relPath)`, and `convertPath` keeps `..`. So `rm("/../../x")` deletes outside the persist dir, and `touch("/../../.bashrc")` opens the file and loads it into the Arn tree. That is a read. Later value changes are written back to the file by `doArnUpdate`, which is a write.
+**Impact:** Remote file read, write and delete with the server process's rights, when the persist SAPI is reachable (always, if login isn't required).
+**Fix:** reject any path segment that is `..` or empty. After `QDir::cleanPath()`, check that the result starts with `_persistDir->absolutePath() + '/'`. Apply the check in one helper used by all `sapi*` file functions and by `loadFile`.
+**Status – fixed:** the file-static helper `isSafePersistRelPath()` ([:55](../src/ArnPersist.cpp#L55)) rejects empty paths, absolute paths and any `..` part. On Windows it also treats `\` as a separator and rejects drive paths like `C:foo`. `sapiRm`, `sapiTouch` and `loadFile` use it, logging the error and answering `false`. There is no header/ABI change. A segment check was used instead of the `cleanPath` prefix check. Remaining risk: symlinks placed *inside* the persist dir are still followed.
+
+### H1 – Shared built-in SSL key, no verification
+**Where:** [resource/ArnLib.qrc](../resource/ArnLib.qrc), `resource/ssl/ArnLib.key.pem`, [src/ArnSync.cpp:107-130](../src/ArnSync.cpp#L107) (`VerifyNone` :125, `AnyProtocol` :128)
+**Problem:** The private key is in the public repo and compiled into every library. The certificates are valid to year 9999. Peers aren't verified, and SSLv3 and TLS 1.0 are allowed where the SSL backend still supports them.
+**Impact:** "Encrypted" connections can be read or intercepted by anyone with ArnLib (man-in-the-middle with the same key).
+**Fix (backwards compatible):**
+- Add API `ArnServer/ArnClient::setSslConfiguration(...)` or `setCertificate/setPrivateKey/setCaCertificates`. Use the built-in key only as a legacy fallback, and warn when it is used.
+- `#if QT_VERSION >= QT_VERSION_CHECK(5,5,0)` → `QSsl::TlsV1_2OrLater`, else `QSsl::TlsV1_0` or `SecureProtocols` (Qt4).
+- Optional `VerifyPeer` against the configured CA.
+
+### H2 – `ArnLinkHandle` null `this`
+**Where:** [src/ArnLinkHandle.cpp:40-160](../src/ArnLinkHandle.cpp#L40) (`null()` returns `*nullPtr()`)
+**Problem:** Member functions are called on a reference to address 0, and the code relies on `isNullPtr(this)`. This is undefined behaviour. It currently works only because `isNullPtr` lives in another file. With LTO or `-fdelete-null-pointer-checks`, the compiler can remove the checks.
+**Fix:** `static const ArnLinkHandle nullHandle; return nullHandle;`, and drop the `this` checks. This works the same in Qt4/5/6 and keeps the API unchanged.
+
+### H3 – Implicit copy constructor on items
+**Where:** [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101), [src/ArnCoreItem.cpp:63-66](../src/ArnCoreItem.cpp#L63), [src/ArnInc/ArnBasicItem.hpp](../src/ArnInc/ArnBasicItem.hpp) (has `operator=` but no copy ctor)
+**Problem:** `ArnBasicItem b(a);` or passing an item by value compiles and shallow-copies `d_ptr`, and `_link` is not referenced. The result is a double delete and a broken link ref count.
+**Fix:** declare `ArnCoreItem(const ArnCoreItem&);` as private and don't define it (C++98/Qt4-safe), or use `Q_DISABLE_COPY` with care, because `operator=` is intentionally value assignment.
+
+### H4 – Login protocol weaknesses
+**Where:** [src/ArnSync.cpp:889-903](../src/ArnSync.cpp#L889), [:797-803](../src/ArnSync.cpp#L797), [src/ArnSyncLogin.cpp:63-83](../src/ArnSyncLogin.cpp#L63)
+**Problems:**
+1. Seq 4 on the server: `stat` comes from the client. After a failed password check the server still goes to `State::Normal` and emits `loginCompleted()`. Privileges stay `None`, but application code listening to `loginCompleted` is fooled. Fix: remember the server-side result from seq 2, and only complete when it was OK.
+2. No lockout or back-off growth. Retries wait only 2 s, and a new connection resets that.
+3. Passwords are stored as unsalted SHA-1, and that hash works like the password itself (pass-the-hash). Salts are 32 bits, and offline brute force is easy on unencrypted links.
+
+**Fix:** (1) is a small safe change. For (2), add a failed-attempt counter per session and per IP with growing delay. For (3), a protocol upgrade (e.g. a PBKDF2 or HMAC-based challenge, 64-bit salts) selected by `ARNSYNCVER` ≥ 6, keeping the legacy path.
+
+### H5 – Unbounded receive buffer
+**Where:** [src/ArnSync.cpp:600-617](../src/ArnSync.cpp#L600)
+**Problem:** Data is appended to `_dataRemain` until a `\n` arrives, with no limit.
+**Fix:** if `_dataRemain.size()` is over a limit (e.g. 16–64 MB, configurable), log an error and `abort()` the socket.
+
+### H6 – `get` creates objects
+**Where:** [src/ArnSync.cpp:1188-1210](../src/ArnSync.cpp#L1188), [src/ArnBasicItem.cpp:147-150](../src/ArnBasicItem.cpp#L147), also [src/ArnSync.cpp:1175](../src/ArnSync.cpp#L1175)
+**Problem:** `ArnItem::open()` always uses `CreateAllowed`, so clients with only Read rights, or unauthenticated free-path readers (`/Local/Sys/Legal/...`), can create unlimited new objects. At :1175 `return createFlag ? ...` tests the flags object, but it should test `isCreateAllow`.
+**Fix:** `item.openWithFlags(path, createFlag)` in `doCommandGet`, and `isCreateAllow ?` at :1175.
+
+### H7 – Signed `char` export-code detection
+**Where:** [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522) (import), [:673](../src/ArnBasicItem.cpp#L673) (export)
+**Problem:** `data.at(0) < 32` is true for UTF-8 lead bytes (0x80–0xFF) where `char` is signed (x86, Windows). On import, such text hits `default: return;` and is **silently dropped**. On ARM (unsigned `char`) the exporter doesn't prefix it, so mixed peers lose data. Persist file loads hit the same path.
+**Fix:** `uchar(data.at(0)) < 32` in both places. This is wire-compatible: old exporters on x86 already prefix those strings.
+
+### M1 – `clearArnList()` skips entries
+**Where:** [src/ArnClient.cpp:176-182](../src/ArnClient.cpp#L176); used by [src/ArnDiscoverConnect.cpp:338](../src/ArnDiscoverConnect.cpp#L338)
+**Problem:** After `removeAt(index)`, the next search starts at `index + 1`, so a consecutive entry with the same priority is kept. Discover's direct-host list grows stale entries every time it changes.
+**Fix:** search from `index` (not `index + 1`) after a removal, or iterate backwards.
+
+### M2 – Dangling mount-point pointer on Qt6
+**Where:** [src/ArnClient.cpp:430-431](../src/ArnClient.cpp#L430), used at [:811](../src/ArnClient.cpp#L811), [:826](../src/ArnClient.cpp#L826), removal [:464](../src/ArnClient.cpp#L464)
+**Problem:** `setReference(&d->_mountPoints.last())` stores the address of a `QList` element. In Qt4/5, large types live in separate heap nodes, so the address stays stable. In Qt6, `QList` is `QVector`, so append or remove moves the elements and the stored pointer dangles (use-after-free in `doCreateArnTree`/`doDestroyArnTree`).
+**Fix:** store `MountPointSlot*` (heap-allocated) in the list, or let the ear store the local path and look the slot up by it.
+
+### M3 – Thread proxy wait
+**Where:** [src/ArnM.cpp:94-97](../src/ArnM.cpp#L94), callers `linkThread` [:606](../src/ArnM.cpp#L606), `items` [:315](../src/ArnM.cpp#L315), `ArnClient::newNetItem` [src/ArnClient.cpp:765](../src/ArnClient.cpp#L765)
+**Problem:** `QWaitCondition::wait` is called once, with no "done" flag. A spurious wakeup returns before the main thread has run the proxy, so the caller reads null or old `_retObj`. If the main thread doesn't run an event loop (not started yet, or blocked waiting on this thread), the call deadlocks forever.
+**Fix:** add `bool _done` to `ArnThreadCom`, set it in the proxy before `wakeOne()`, and `while (!_done) wait(...)`. Optionally add a timeout with an error log.
+
+### M4 – Recursive `sendNext()`
+**Where:** [src/ArnSync.cpp:1935-1980](../src/ArnSync.cpp#L1935), [:1851](../src/ArnSync.cpp#L1851)
+**Problem:** Each closed or invalid queued item calls `sendNext()` again, so the recursion depth equals the number of dead items.
+**Fix:** make the `send*Item` functions return `bool sent`, and loop inside `sendNext()` until one is sent or the queues are empty.
+
+### M5 – Queue-number overflow
+**Where:** [src/ArnSync.hpp:47](../src/ArnSync.hpp#L47), [:177](../src/ArnSync.hpp#L177), [:253-254](../src/ArnSync.hpp#L253), [src/ArnSync.cpp:1736](../src/ArnSync.cpp#L1736), [:1825](../src/ArnSync.cpp#L1825), [:1876-1879](../src/ArnSync.cpp#L1876), [src/ArnItemNet.hpp:115](../src/ArnItemNet.hpp#L115)
+**Problem:** `int` counters are incremented forever. Signed overflow, and `_queueNumDone + MAX_BIG_INT`, are undefined behaviour after about 2^31 messages on a long-lived connection.
+**Fix:** use `quint32` for all queue numbers and compare with `qint32(a - b)` (wrap-safe), or `quint64`.
+
+### M6 – Persist I/O errors ignored
+**Where:** [src/ArnPersist.cpp:290](../src/ArnPersist.cpp#L290), [:440](../src/ArnPersist.cpp#L440), [:947](../src/ArnPersist.cpp#L947), [:666](../src/ArnPersist.cpp#L666)
+**Problems:**
+- `getPersistItem` ignores the `open()` result and stores an unopened item, keyed by `linkId()` 0.
+- `doArnUpdate` doesn't check `file.open`, so a full disk or wrong permissions loses data silently. Use `QSaveFile` (Qt ≥ 5.1, keep `QFile` for Qt4) for atomic writes.
+- `loadFile` doesn't check `file.open`, so the live value is overwritten with empty data.
+- `Q_ASSERT(sepPos > 0)` on stored data does nothing in release builds.
+
+**Fix:** check every result, log through `ArnM::errorLog`, and skip the update.
+
+### M7 – SSL setup robustness
+**Where:** [src/ArnSync.cpp:107-130](../src/ArnSync.cpp#L107), [src/ArnClient.cpp:141](../src/ArnClient.cpp#L141)
+**Problem:** A failed `file.open` is only logged, and the setup continues with an empty cert or key. Clients load the server key and certificate they never need.
+**Fix:** set up SSL only when the encrypt policy isn't `Refuse`. Only load the local cert/key on the server side. Return early or disable encryption on failure.
+
+### M8 – Remote regex and pipe queue
+**Where:** [src/ArnSync.cpp:1060-1062](../src/ArnSync.cpp#L1060), [:1693-1720](../src/ArnSync.cpp#L1693), [src/ArnCompat.cpp:56-63](../src/ArnCompat.cpp#L56)
+**Problems:**
+- The `nqrx` pattern comes from the peer and is compiled for every message, which allows catastrophic backtracking (ReDoS).
+- QRegExp (Qt4/5) and QRegularExpression (Qt6) syntax differ, so a Qt5↔Qt6 peer pair can match differently.
+- Every add with a regex re-parses every queued pipe record (`_syncMap.fromXString`), which is O(n²).
+- `_fluxPipeQueue` has no limit when the peer is slow.
+- `ArnRegExp::indexIn` stores its match in a `mutable` member, so a shared instance is not thread-safe.
+
+**Fix:** a length limit for the pattern, caching the compiled regex, a max queue length (drop oldest + log), and a parsed data cache in `FluxRec`. Document the supported regex subset.
+
+### M9 – Untrusted deserialization
+**Where:** [src/ArnBasicItem.cpp:523-600](../src/ArnBasicItem.cpp#L523), [src/ArnRpc.cpp:821-839](../src/ArnRpc.cpp#L821), [:1179-1201](../src/ArnRpc.cpp#L1179)
+**Problem:** Network data can name any registered metatype (`VariantBin`, legacy `QDataStream >> QVariant`, RPC `t<T>`/`tb<T>`), and the type is constructed and `load()`ed. Large types (`QImage`, containers) allow memory DoS and expose bugs in Qt's deserializers.
+**Fix:** an optional allow-list (`ArnM::setAllowedImportTypes`) and maximum payload size. Keep the default permissive for compatibility, with a strict mode for servers.
+
+### M10 – ArnLink threading details
+**Where:** [src/ArnLink.cpp:978-981](../src/ArnLink.cpp#L978), [:873-889](../src/ArnLink.cpp#L873), [:464-596](../src/ArnLink.cpp#L464)
+**Problems:**
+- `setThreaded()` sets `link = _parent;` instead of `link = link->_parent;`, so only `this` and the parent get a mutex, while the comment requires all links up to the root. This is mostly masked today because `linkMain` passes `Threaded` to every level.
+- `isBiDirMode()` reads `_twin` without the lock.
+- `getMode()` reads the Save flag after unlocking.
+- `setBits`/`addValue` read `_twin` and `_twin->_isAtomicOpProvider` unlocked.
+
+**Fix:** correct the loop, and take the lock (or use `twinLink()`) in those readers.
+
+### M11 – `noLoginNets` localhost over IPv4
+**Where:** [src/ArnServer.cpp:343-372](../src/ArnServer.cpp#L343)
+**Problem:** "localhost" only matches `::1`. A connection from `127.0.0.1` maps to `::ffff:127.0.0.1`, and loopback interfaces are skipped in the loop, so an IPv4 localhost client is asked to log in. Invalid subnet strings (`parseSubnet` failure) are silently ignored.
+**Fix:** also accept `QHostAddress::LocalHost` / `isLoopback()` (Qt ≥ 5.11, else compare to 127.0.0.0/8), and warn on unparsable entries in `setNoLoginNets`.
+
+### M12 – Dangling sender argument in IncludeSender mode
+**Where:** [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715), used by `invokeMethod` at [:758](../src/ArnRpc.cpp#L758)
+**Problem:** `QArgument<ArnRpc*>("ArnRpc*", this)` (before a2e7760: `Q_ARG(ArnRpc*, this)`, which expands to the same thing on Qt4/5) binds the prvalue `this` to `const T&` and stores its address. The temporary dies at the end of that statement, but `invokeMethod` reads it much later, which is undefined behaviour (stale stack slot). It only matters when `_isIncludeSender` is set (deprecated mode).
+**Fix (Qt4/5/6):**
+```cpp
+ArnRpc*  selfPtr = this;  // Must outlive invokeMethod
+ArgInfo  argInfo[21];
+...
+argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
+```
+
+### L1 – Traffic counters truncated
+[src/ArnSync.cpp:263](../src/ArnSync.cpp#L263), [:609](../src/ArnSync.cpp#L609): `quint32(...)`/`uint(...)` casts into `quint64` counters. Use `quint64`.
+
+### L2 – Heartbeat timers without parent
+[src/ArnRpc.cpp:168-169](../src/ArnRpc.cpp#L168): the timers don't follow `moveToThread()`. Create them with the `ArnRpc` as parent in `init()`.
+
+### L3 – Unprivileged `message`
+[src/ArnSync.cpp:1264-1272](../src/ArnSync.cpp#L1264): chat and abort-kill messages are accepted before login. Require `_state == Normal` or a privilege, at least on the server side.
+
+### L4 – Server accept loop and limits
+[src/ArnServer.cpp:468-489](../src/ArnServer.cpp#L468): loop `while (hasPendingConnections())`. Consider a configurable max session count.
+
+### L5 – ArnM singleton lifetime
+[src/ArnM.cpp:1049-1054](../src/ArnM.cpp#L1049), [:146](../src/ArnM.cpp#L146), [:389](../src/ArnM.cpp#L389):
+- The function-static `QObject` (with a child `QTimer`) is destroyed after `QCoreApplication`, and the link tree is never freed.
+- `_mainThread` is the first thread that touches ArnM, which might not be the GUI thread.
+- `_isThreadedApp` is written from several threads without synchronisation.
+
+Suggest asserting or logging when first used outside `QCoreApplication::instance()->thread()`, and using `QAtomicInt` for the flag.
+
+### L6 – Inconsistent `setValue` sync mode
+[src/ArnM.cpp:462-471](../src/ArnM.cpp#L462): only the `QString` overload calls `addSyncMode(Master)`. Make all overloads consistent, or document why only strings do this.
+
+### L7 – ZeroConf TXT length
+[src/ArnZeroConf.cpp:230-238](../src/ArnZeroConf.cpp#L230): entries over 255 bytes get a wrapped length byte and a corrupt record. Reject or truncate with a warning. [:220-221](../src/ArnZeroConf.cpp#L220): a TXT entry without `=` becomes key = value = whole entry.
+
+### L8 – Salts on old Qt
+[src/Arn.cpp:259-268](../src/Arn.cpp#L259): `qrand()` is seeded with the time ([src/ArnM.cpp:151](../src/ArnM.cpp#L151)) for Qt < 5.10. For Qt4/old Qt5, read from `/dev/urandom` (Unix) or `CryptGenRandom` (Windows). Note that `sizeof(uint) >= sizeof(quint64)` is never true, so that branch is dead code.
+
+### L9 – Destructor order
+[src/ArnClient.cpp:147-153](../src/ArnClient.cpp#L147): delete `_arnNetSync` (which uses the socket) before `_socket`, and stop the timers first.
+
+### P1 – C++11 in core code
+[src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463): `for (auto err : errors)`. Replace with `foreach (const QSslError& err, errors)` to keep Qt4/C++98 compilers working (the rest of the code uses the `arnNullptr` shim for this reason).
+
+### P2 – Qt6-deprecated APIs
+`-Wno-deprecated-declarations` in [ArnLib.pro:24](../ArnLib.pro#L24) hides:
+- `QVariant::Type(...)` / `QVariant::String`: [src/ArnLink.cpp:660](../src/ArnLink.cpp#L660), [:705](../src/ArnLink.cpp#L705), [src/ArnM.cpp:520](../src/ArnM.cpp#L520), ArnBasicItem.cpp, ArnRpc.cpp
+- `QMetaType::type(const char*)`: [src/ArnM.cpp:514](../src/ArnM.cpp#L514), ArnBasicItem.cpp, ArnRpc.cpp
+- static `QMetaType::create/destroy/load/save(int, ...)`: ArnBasicItem.cpp, ArnRpc.cpp
+- `SIGNAL(activated(int))` on `QSocketNotifier`: [src/ArnZeroConf.cpp:466](../src/ArnZeroConf.cpp#L466), 609, 777, 982. This works in Qt6 only through a MOC_COMPAT shim marked "Qt7: consider removing".
+
+**Fix:** add small helpers in `ArnCompat` (e.g. `Arn::metaTypeId(name)`, `Arn::variantConvert(v, id)`, `Arn::canConvertToString(v)`) with `#if QT_VERSION` branches. Then enable deprecation warnings for Qt6 builds only.
+
+**Qt 6.5–6.9 adaptations, done in a2e7760 "Adopted to Qt6.9":**
+- `Q_ARG` returns `QMetaMethodArgument` since Qt 6.5 and can't be assigned to `QGenericArgument`. Replaced with `QArgument<ArnRpc*>(...)` at [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715). This is the same expansion as before on Qt4/5. It still has the dangling-temporary bug, see **M12**.
+- `ArnRpcReceiverStorage` moved to [src/private/ArnRpc_p.hpp](../src/private/ArnRpc_p.hpp) with `Q_OBJECT`, which `findChild<>`/`qobject_cast` require on newer Qt6 ([src/ArnRpc.cpp:300](../src/ArnRpc.cpp#L300), [:474](../src/ArnRpc.cpp#L474)). The header is listed in `HEADERS` ([src/ArnLib.pri:97](../src/ArnLib.pri#L97)), so moc runs. This is fine on Qt4/5.
+- `CONFIG += c++17` for Qt6 in [ArnLib.pro:42](../ArnLib.pro#L42). It is redundant (Qt6 already requires C++17) and missing from `ArnLib.pri`/`arnlib.prf`, which is harmless.
+- Verified here only on Qt 6.6.3 (core + ArnUtest1 build and pass). Not built on 6.9 in this review.
+
+### P3 – `core5compat`
+[src/ArnLib.pri:10](../src/ArnLib.pri#L10), [arnlib.prf:31](../arnlib.prf#L31), [tests/ArnUtest1/ArnUtest1.pro:14](../tests/ArnUtest1/ArnUtest1.pro#L14): QRegExp is already replaced by `ArnRegExp` on Qt6. Check whether anything still needs `core5compat`, and remove it so users don't need the module.
+**Verified:** core + client + qml and ArnUtest1 build, and all tests pass, on Qt 6.6.3 *without* the module (`qmake6 ArnUtest1.pro -after "QT-=core5compat"`). The `QT += core5compat` lines can be dropped, though the Discover/Script parts were not part of that build.
+
+### P4 – Build and install
+- [ArnLib.pro:80-85](../ArnLib.pro#L80): hard-coded `/usr/include/ArnInc` and `/usr/lib64`. Use `PREFIX` / `$$[QT_INSTALL_*]` defaults.
+- [ArnLib.pro:92-107](../ArnLib.pro#L92): `write_file(arnlib_conf.pri)` writes into the source tree at qmake time, which breaks read-only and shadow builds. Write to `$$OUT_PWD`.
+- [ArnLib.pro:24](../ArnLib.pro#L24): GCC-only warning flags. Wrap them in `gcc|clang { ... }`.
+- The `scriptauto` logic is duplicated in [src/ArnLib.pri](../src/ArnLib.pri) and [arnlib.prf](../arnlib.prf). Keep one copy.
+
+### P5 – Tests
+[tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp) covers MQFlags, XStringMap, events, items and QML only. Suggested additions:
+- XStringMap malformed and fuzz input (catches C2). An ad-hoc `testXStringMapMalformed` was used to check the C2 fix; add it to the repo.
+- Leaf/twin destroy with `ArnM::destroyLink` (C1). Already covered: `testArnBasicItemDestroy`/`testArnItemDestroy` abort on the C1 bug.
+- RPC with 11+ arguments and named arguments (catches C3).
+- Persist SAPI with `..` paths (C4).
+- Loopback `ArnServer` ↔ `ArnClient`: sync, login OK/fail, encrypt policy.
+- Non-ASCII string round-trip through `arnExport`/`arnImport` (H7).
+- Run the tests on Qt5 and Qt6 (Qt 6.6.3 / `qmake6` is available on the dev machine) and, if possible, on a Qt4 toolchain.
+
+### P6 – Stale in-source build outputs
+[tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
+**Fix:** `make distclean` (or delete them) in the source dir, and use shadow builds only. Optionally add a note to [doc/Install.md](Install.md).
+
+---
+
+## Suggested order of work
+1. **C1, C2, C3, C4** – fixed.
+2. **H5, H6, M12**: remotely triggerable or undefined behaviour; small, local fixes.
+3. **H7, M1, M2, M4, M6**: data-loss and correctness bugs; small fixes.
+4. **H2, H3, M3, M5, M10**: undefined behaviour and threading; moderate, internal changes.
+5. **H1, H4, M8, M9**: security design; needs new API and a protocol version bump (keep legacy paths for old peers).
+6. **L\***, **P\***: cleanup and portability (P6 first, it blocks Qt6 test builds), together with the tests in P5.

@@ -95,8 +95,8 @@ ArnLink::~ArnLink()
         delete _subscribeTab;
     if (_val)
         delete _val;
-    if (_children)
-        delete _children;  // Children is already empty
+    if (_isFolder && _children)
+        delete _children;  // Children is already empty (leaves share static nullArnLinkList)
 
     if (_twin) {
         _twin->_twin = arnNullptr;  // points to this object

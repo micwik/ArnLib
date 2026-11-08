@@ -51,6 +51,23 @@
 using Arn::XStringMap;
 
 
+//! Reject relative paths that could escape the persist directory
+static bool  isSafePersistRelPath( const QString& relPath)
+{
+    QString  path = QDir::fromNativeSeparators( relPath);  // Windows: '\' is also a separator
+    if (path.isEmpty() || QDir::isAbsolutePath( path))  return false;
+#ifdef Q_OS_WIN
+    if (path.contains(':'))  return false;  // Drive relative path, e.g. "C:foo"
+#endif
+
+    QStringList  parts = path.split('/');
+    foreach (const QString& part, parts) {
+        if (part == "..")  return false;
+    }
+    return true;
+}
+
+
 ArnItemPersist::ArnItemPersist( ArnPersist* arnPersist) :
     ArnItem( arnPersist)
 {
@@ -905,6 +922,11 @@ void  ArnPersist::loadFile( const QString& relPath)
 {
     Q_D(ArnPersist);
 
+    if (!isSafePersistRelPath( relPath)) {
+        ArnM::errorLog( QString(tr("Persist loadFile: illegal path=")) + relPath, ArnError::Undef);
+        return;
+    }
+
     QString  arnPath = Arn::convertPath( relPath, Arn::NameF::EmptyOk);
     // qDebug() << "Persist loadFile: relPath=" << relPath;
 
@@ -1033,6 +1055,12 @@ void  ArnPersist::sapiRm( const QString& path)
     Q_D(ArnPersist);
 
     QString  relPath = Arn::convertPath( path, Arn::NameF::Relative);
+    if (!isSafePersistRelPath( relPath)) {
+        ArnM::errorLog( QString(tr("Persist rm: illegal path=")) + path, ArnError::Undef);
+        emit d->_sapiCommon->rq_rmR( false);
+        return;
+    }
+
     bool  isOk = true;
     if (Arn::isFolderPath( relPath)) {
         QStringList  flist;
@@ -1065,8 +1093,14 @@ void  ArnPersist::sapiTouch( const QString& path)
 
     if (path.endsWith('/'))  return;  // Don't touch a dir
 
-    bool  isOk = true;
     QString  relPath = Arn::convertPath( path, Arn::NameF::Relative);
+    if (!isSafePersistRelPath( relPath)) {
+        ArnM::errorLog( QString(tr("Persist touch: illegal path=")) + path, ArnError::Undef);
+        emit d->_sapiCommon->rq_touchR( false);
+        return;
+    }
+
+    bool  isOk = true;
     QString  filePath = d->_persistDir->absoluteFilePath( relPath);
     // Make any needed directories
     isOk &= d->_persistDir->mkpath( QFileInfo( filePath).dir().path());
