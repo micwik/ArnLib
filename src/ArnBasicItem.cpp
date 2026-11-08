@@ -300,7 +300,7 @@ ArnBasicItem&  ArnBasicItem::setBiDirMode()
 
     /// Bidirectional-mode is the pair of value & provider
     ArnLink*  twinLink = ArnM::addTwin( _link->linkPath(), _link, syncMode());
-    twinLink->deref();
+    if (twinLink) twinLink->deref();
 
     return *this;
 }
@@ -329,7 +329,7 @@ ArnBasicItem&  ArnBasicItem::setPipeMode()
     //// Pipe-mode demands the pair of value & provider
     ArnLink*  twinLink = ArnM::addTwin( _link->linkPath(), _link, syncMode());
     _link->setPipeMode( true);
-    twinLink->deref();
+    if (twinLink) twinLink->deref();
 
     return *this;
 }
@@ -532,7 +532,10 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
             }
             case Arn::ExportCode::VariantTxt: {
                 int  sepPos = data.indexOf(':', 1);
-                Q_ASSERT(sepPos > 0);
+                if (sepPos <= 0) {
+                    errorLog( QString("Import invalid format text type:"), ArnError::Undef);
+                    return;
+                }
 
                 QByteArray  typeName( data.constData() + 1, sepPos - 1);
                 int  type = QMetaType::type( typeName.constData());
@@ -559,7 +562,10 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
                     return;
                 }
                 int  sepPos = data.indexOf(':', 3);
-                Q_ASSERT(sepPos > 0);
+                if (sepPos <= 0) {
+                    errorLog( QString("Import invalid format binary type:"), ArnError::Undef);
+                    return;
+                }
 
                 QByteArray  typeName( data.constData() + 3, sepPos - 3);
                 int  type = QMetaType::type( typeName.constData());

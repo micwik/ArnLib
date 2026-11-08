@@ -827,6 +827,7 @@ uint  ArnSync::doCommandLogin()
         if (_isClientSide)  return ArnError::LoginBad;
 
         //// Server side
+        if (!_arnLogin)  return ArnError::LoginBad;
         QByteArray  userClient    = _commandMap.value("user");
         QByteArray  pwHashXClient = _commandMap.value("pass");
         QByteArray  pwHashXServer;

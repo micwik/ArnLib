@@ -93,6 +93,10 @@ ArnLink::~ArnLink()
         delete _mutex;
     if (_subscribeTab)
         delete _subscribeTab;
+    if (_val)
+        delete _val;
+    if (_children)
+        delete _children;  // Children is already empty
 
     if (_twin) {
         _twin->_twin = arnNullptr;  // points to this object
