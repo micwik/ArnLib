@@ -43,6 +43,7 @@
 #include <QSslSocket>
 #include <QSslConfiguration>
 #include <QSslKey>
+#include <QSslCipher>
 #include <QFile>
 
 #include <QString>
@@ -83,6 +84,10 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _clientSyncMode   = Arn::ClientSyncMode::Invalid;
     _encryptPol       = Arn::EncryptPolicy::PreferNo;
     _remoteEncryptPol = Arn::EncryptPolicy::Refuse;  // Default legacy, encryption not available remote
+    _encryptVerMin       = 1;
+    _remoteEncryptVerMin = 1;  // Default legacy
+    _remoteEncryptVerMax = 1;  // Default legacy
+    _useEncryptVer       = 1;
     _allow            = _isClientSide ? Arn::Allow::All : Arn::Allow::None;
     _remoteAllow      = Arn::Allow::None;
     _freePathTab     += Arn::fullPath( Arn::pathLocalSys + "Legal/");
@@ -116,17 +121,12 @@ void  ArnSync::start()
     if (!file.open( QIODevice::ReadOnly | QIODevice::Text)) qCritical() << "Can't open SSL Key-file";
     QSslKey  key( file.readAll(), QSsl::Rsa, QSsl::Pem);
     file.close();
-    file.setFileName( fileBase + "ArnLibCa.cert.pem");
-    if (!file.open( QIODevice::ReadOnly | QIODevice::Text)) qCritical() << "Can't open SSL CA-Cert-file";
-    QSslCertificate  caCert( file.readAll(), QSsl::Pem);
-    file.close();
 
     QSslConfiguration sslConfiguration = _socket->sslConfiguration();
     sslConfiguration.setPeerVerifyMode( QSslSocket::VerifyNone);
     sslConfiguration.setLocalCertificate( cert); // set domain cert
     sslConfiguration.setPrivateKey( key); // set domain key
-    sslConfiguration.setProtocol( QSsl::AnyProtocol);
-    sslConfiguration.setCaCertificates(QList<QSslCertificate>() << caCert); // add ca cert
+    sslConfiguration.setProtocol( QSsl::AnyProtocol);  // Legacy, restricted by applyEncryptVer()
     _socket->setSslConfiguration( sslConfiguration);
 
     // qDebug() << "sslLibraryBuildVersion: " << _socket->sslLibraryBuildVersionString();
@@ -457,6 +457,18 @@ void ArnSync::setEncryptPolicy( const Arn::EncryptPolicy& pol)
 }
 
 
+int  ArnSync::encryptVerMin()  const
+{
+    return _encryptVerMin;
+}
+
+
+void  ArnSync::setEncryptVerMin( int ver)
+{
+    _encryptVerMin = qBound( 1, ver, int(Arn::encryptVerMax));
+}
+
+
 void  ArnSync::setSessionHandler( void* sessionHandler)
 {
     _sessionHandler = sessionHandler;
@@ -594,6 +606,90 @@ int  ArnSync::checkEncryptPolicy()  const
         return 1;  // Use encryption
 
     return 0;  // Not use encryption
+}
+
+
+//// Get remote encryption versions, legacy remote don't send them and defaults to version 1.
+//// The used version is the highest version supported by both sides.
+void  ArnSync::setRemoteEncryptVer( const XStringMap& xmIn)
+{
+    _remoteEncryptVerMin = qMax( 1, xmIn.value("encryptVerMin", "1").toInt());
+    _remoteEncryptVerMax = qMax( 1, xmIn.value("encryptVerMax", "1").toInt());
+    _useEncryptVer       = qMin( int(Arn::encryptVerMax), _remoteEncryptVerMax);
+}
+
+
+void  ArnSync::addEncryptVer( XStringMap& xmOut)  const
+{
+    xmOut.addNum("encryptVerMin", _encryptVerMin);
+    xmOut.addNum("encryptVerMax", int(Arn::encryptVerMax));
+}
+
+
+//// True if the used encryption version is accepted by both sides
+bool  ArnSync::isEncryptVerOk()  const
+{
+    return (_useEncryptVer >= _encryptVerMin) && (_useEncryptVer >= _remoteEncryptVerMin);
+}
+
+
+//// Restrict the ssl configuration to the used encryption version, must be done before handshake
+bool  ArnSync::applyEncryptVer()
+{
+    QSslConfiguration  sslConfiguration = _socket->sslConfiguration();
+    if (_useEncryptVer < 2) {  // Legacy, no restrictions (socket can be reused from a restricted session)
+        sslConfiguration.setProtocol( QSsl::AnyProtocol);
+        sslConfiguration.setCiphers( QSslConfiguration::defaultConfiguration().ciphers());
+        _socket->setSslConfiguration( sslConfiguration);
+        return true;
+    }
+
+#if QT_VERSION >= 0x050500
+    sslConfiguration.setProtocol( QSsl::TlsV1_2OrLater);
+
+    QList<QSslCipher>  ciphers;
+    foreach (const QSslCipher& cipher, QSslConfiguration::supportedCiphers()) {
+        QString  kx = cipher.keyExchangeMethod();
+        bool  isPfs = (kx == "ECDH") || (kx == "DH");  // Ephemeral key exchange gives forward secrecy
+# if QT_VERSION >= 0x050C00
+        isPfs = isPfs || (cipher.protocol() == QSsl::TlsV1_3);  // TLS 1.3 always forward secrecy
+# endif
+        if (isPfs && (cipher.authenticationMethod() != "None"))
+            ciphers += cipher;
+    }
+    if (ciphers.isEmpty()) {
+        ArnM::errorLog( QString(tr("No ssl ciphers available for encryption version ")) +
+                        QString::number( _useEncryptVer), ArnError::NeedEncrypted);
+        return false;
+    }
+    sslConfiguration.setCiphers( ciphers);
+    _socket->setSslConfiguration( sslConfiguration);
+    return true;
+#else
+    ArnM::errorLog( QString(tr("Encryption version not supported: ")) + QString::number( _useEncryptVer),
+                    ArnError::NeedEncrypted);
+    return false;
+#endif
+}
+
+
+//// Check that the established ssl session satisfies the used encryption version
+bool  ArnSync::checkEncryptedSession()  const
+{
+    if (_useEncryptVer < 2)  return true;  // Legacy, no restrictions
+
+#if QT_VERSION >= 0x050500
+    QSsl::SslProtocol  prot = _socket->sessionProtocol();
+# if QT_VERSION >= 0x050C00
+    if (prot == QSsl::TlsV1_3)  return true;  // TLS 1.3 always forward secrecy
+# endif
+    if (prot != QSsl::TlsV1_2)  return false;
+
+    QString  kx = _socket->sessionCipher().keyExchangeMethod();
+    return (kx == "ECDH") || (kx == "DH");
+#else
+    return false;
+#endif
 }
 
 
@@ -1292,7 +1388,9 @@ uint  ArnSync::doCommandInfo()
     //// Internal info types
     case InfoType::EncryptAsk: {
         _remoteEncryptPol = Arn::EncryptPolicy::fromInt( xmIn.value("encryptPol").toInt());
+        setRemoteEncryptVer( xmIn);
         xmOut.addNum("encryptPol", _encryptPol.toInt());
+        addEncryptVer( xmOut);
         int chPol = checkEncryptPolicy();
         if (chPol >= 0) {  // Encryption policy satisfied
             _needEncrypted = chPol > 0;
@@ -1301,9 +1399,10 @@ uint  ArnSync::doCommandInfo()
     }
     case InfoType::EncryptReq: {
         bool clientEncrypt = xmIn.value("encrypt").toInt() != 0;
-        xmOut.addNum("encrypt", _needEncrypted);
+        bool serverEncrypt = _needEncrypted && isEncryptVerOk();  // Refuse if encryption version not accepted
+        xmOut.addNum("encrypt", serverEncrypt);
 
-        if (clientEncrypt && _needEncrypted) {  // Encryption accepted by server & client
+        if (clientEncrypt && serverEncrypt) {  // Encryption accepted by server & client
             // qDebug() << "Starting server encryption soon";
             QTimer::singleShot( 0, this, SLOT(doStartServerEncryption()));
         }
@@ -1439,6 +1538,9 @@ void  ArnSync::connected()
     _remoteVer[1]     = 0;
     _remoteAllow      = Arn::Allow::None;
     _remoteEncryptPol = Arn::EncryptPolicy::Refuse;  // Default legacy, encryption not available remote
+    _remoteEncryptVerMin = 1;  // Default legacy
+    _remoteEncryptVerMax = 1;  // Default legacy
+    _useEncryptVer       = 1;
     _needEncrypted    = false;
 
     setState( State::Version);
@@ -1450,7 +1552,16 @@ void  ArnSync::connected()
 
 void  ArnSync::onEncrypted()
 {
-    // qDebug() << "OnEncrypted";
+    // qDebug() << "OnEncrypted prot=" << _socket->sessionProtocol() << "cipher=" << _socket->sessionCipher().name();
+    if (!checkEncryptedSession()) {
+        ArnM::errorLog( QString(tr("Encrypted session not satisfying encryption version ")) +
+                        QString::number( _useEncryptVer), ArnError::NeedEncrypted);
+        if (_isClientSide)
+            emit loginRequired(5);  // Client deny, encryption policy not satisfied
+        _socket->abort();
+        return;
+    }
+
     if (_isClientSide) {
         doInfoInternal( InfoType::EncryptRdy);
     }
@@ -1471,6 +1582,10 @@ void ArnSync::onSslErrors( const QList<QSslError>& errors)
 void  ArnSync::doStartServerEncryption()
 {
     // qDebug() << "Starting server encryption prot=" << _socket->protocol();
+    if (!applyEncryptVer()) {
+        _socket->abort();
+        return;
+    }
     _socket->startServerEncryption();
 }
 
@@ -1478,6 +1593,11 @@ void  ArnSync::doStartServerEncryption()
 void  ArnSync::doStartClientEncryption()
 {
     // qDebug() << "Starting client encryption prot=" << _socket->protocol();
+    if (!applyEncryptVer()) {
+        emit loginRequired(5);  // Client deny, encryption policy not satisfied
+        _socket->abort();
+        return;
+    }
     _socket->startClientEncryption();
 }
 
@@ -1601,6 +1721,7 @@ void  ArnSync::doInfoInternal( int infoType, const QByteArray& data)
             setState( State::Info);
             _curInfoType = InfoType::EncryptAsk;
             xmOut.addNum("encryptPol", _encryptPol.toInt());
+            addEncryptVer( xmOut);
             sendInfo( _curInfoType, xmOut.toXString());
         }
         else {
@@ -1616,8 +1737,12 @@ void  ArnSync::doInfoInternal( int infoType, const QByteArray& data)
         break;
     case InfoType::EncryptAsk: {
         _remoteEncryptPol = Arn::EncryptPolicy::fromInt( xmIn.value("encryptPol").toInt());
+        setRemoteEncryptVer( xmIn);
         int chPol = checkEncryptPolicy();
-        if (chPol >= 0) {  // Encryption policy satisfied
+        if ((chPol > 0) && !isEncryptVerOk()) {  // Encryption version not accepted
+            emit loginRequired(5);  // Client deny, encryption policy not satisfied
+        }
+        else if (chPol >= 0) {  // Encryption policy satisfied
             _needEncrypted = chPol > 0;
             if (_needEncrypted) {
                 _curInfoType = InfoType::EncryptReq;

@@ -64,6 +64,7 @@ ArnServerSession::ArnServerSession( QSslSocket* socket, ArnServer* arnServer)
     _arnNetSync->setDemandLogin( _arnServer->isDemandLogin()
                               && _arnServer->isDemandLoginNet( remoteAddr));
     _arnNetSync->setEncryptPolicy( _arnServer->encryptPolicy());
+    _arnNetSync->setEncryptVerMin( _arnServer->encryptVerMin());
     // qDebug() << "ArnServerNetSync new session: remoteAddr=" << remoteAddr.toString()
     //          << "isDemandLoginNet=" << _arnServer->isDemandLoginNet( remoteAddr);
     _arnNetSync->start();
@@ -186,6 +187,7 @@ ArnServerPrivate::ArnServerPrivate( ArnServer::Type serverType)
     _serverType      = serverType;
     _freePathTab    += Arn::fullPath( Arn::pathLocalSys + "Legal/");
     _encryptPol      = Arn::EncryptPolicy::PreferNo;
+    _encryptVerMin   = 1;
 }
 
 
@@ -413,6 +415,22 @@ Arn::EncryptPolicy  ArnServer::encryptPolicy()  const
     Q_D(const ArnServer);
 
     return d->_encryptPol;
+}
+
+
+void  ArnServer::setEncryptVerMin( int ver)
+{
+    Q_D(ArnServer);
+
+    d->_encryptVerMin = qBound( 1, ver, int(Arn::encryptVerMax));
+}
+
+
+int  ArnServer::encryptVerMin()  const
+{
+    Q_D(const ArnServer);
+
+    return d->_encryptVerMin;
 }
 
 

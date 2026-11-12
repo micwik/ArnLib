@@ -138,6 +138,8 @@ public:
     void  setClientSyncMode( Arn::ClientSyncMode clientSyncMode);
     Arn::EncryptPolicy  encryptPolicy()  const;
     void  setEncryptPolicy( const Arn::EncryptPolicy& pol);
+    int  encryptVerMin()  const;
+    void  setEncryptVerMin( int ver);
     void  setSessionHandler( void* sessionHandler);
     void  setToRemotePathCB( ConVertPathCB toRemotePathCB);
     static QString  nullConvertPath( void* context, const QString& path);
@@ -205,6 +207,11 @@ private:
     void  setState( State state);
     bool  isFreePath( const QString& path)  const;
     int  checkEncryptPolicy()  const;
+    void  setRemoteEncryptVer( const Arn::XStringMap& xmIn);
+    void  addEncryptVer( Arn::XStringMap& xmOut)  const;
+    bool  isEncryptVerOk()  const;
+    bool  applyEncryptVer();
+    bool  checkEncryptedSession()  const;
 
     void  doCommands();
     uint  doCommandSync();
@@ -274,6 +281,10 @@ private:
     Arn::ClientSyncMode  _clientSyncMode;
     Arn::EncryptPolicy  _encryptPol;
     Arn::EncryptPolicy  _remoteEncryptPol;
+    int  _encryptVerMin;
+    int  _remoteEncryptVerMin;
+    int  _remoteEncryptVerMax;
+    int  _useEncryptVer;
 };
 //! \endcond
 

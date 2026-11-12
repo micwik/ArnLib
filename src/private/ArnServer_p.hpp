@@ -71,6 +71,7 @@ private:
     ArnServer::Type  _serverType;
     bool  _isDemandLogin;
     Arn::EncryptPolicy  _encryptPol;
+    int  _encryptVerMin;
 };
 
 #endif // ARNSERVER_P_HPP

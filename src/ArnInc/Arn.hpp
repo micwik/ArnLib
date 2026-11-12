@@ -49,6 +49,21 @@ namespace Arn {
 
     const quint16  defaultTcpPort = 2022;
 
+    //! Highest encryption version supported by this build of ArnLib
+    /*! Encryption versions (used when the connection is encrypted):
+     *  - 1 = Legacy, any SSL/TLS protocol and cipher accepted by the backend.
+     *  - 2 = TLS 1.2 or later, only ciphers with forward secrecy (ECDHE/DHE or TLS 1.3).
+     *
+     *  The used version is negotiated as the highest version supported by both sides.
+     *  \see ArnClient::setEncryptVerMin()
+     *  \see ArnServer::setEncryptVerMin()
+     */
+#if QT_VERSION >= 0x050500
+    const quint8  encryptVerMax = 2;
+#else
+    const quint8  encryptVerMax = 1;  // Qt4 and old Qt5: legacy only
+#endif
+
     extern const QString  pathLocal;
     extern const QString  pathLocalSys;
     extern const QString  pathDiscover;

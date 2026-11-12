@@ -571,6 +571,23 @@ void  ArnClient::setEncryptPolicy( const Arn::EncryptPolicy& pol)
 }
 
 
+int  ArnClient::encryptVerMin()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->encryptVerMin();
+}
+
+
+void  ArnClient::setEncryptVerMin( int ver)
+{
+    Q_D(ArnClient);
+    if (d->_isClosed) {  // Must not have started connection ...
+        d->_arnNetSync->setEncryptVerMin( ver);
+    }
+}
+
+
 QString  ArnClient::passwordHash( const QString& password)
 {
     return ArnSyncLogin::passwordHash( password);

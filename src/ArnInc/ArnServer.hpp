@@ -201,6 +201,25 @@ public:
      */
     Arn::EncryptPolicy  encryptPolicy()  const;
 
+    //! Set the server lowest accepted encryption version
+    /*! The used encryption version is negotiated as the highest version supported by
+     *  both server and client. If this version is lower than the lowest accepted version
+     *  of either side, the encryption is refused. This is only applied when the connection
+     *  is encrypted, see setEncryptPolicy().
+     *
+     *  This must be used before connection is started.
+     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::encryptVerMax.
+     *  \param[in] ver is the lowest accepted encryption version.
+     *  \see Arn::encryptVerMax
+     */
+    void  setEncryptVerMin( int ver);
+
+    //! Get the server lowest accepted encryption version
+    /*! \return the lowest accepted encryption version.
+     *  \see setEncryptVerMin()
+     */
+    int  encryptVerMin()  const;
+
     //! Add a new "freePath"
     /*! A freePath can be used even if not logged in to an ArnServer that demands login.
      *  Also all children below freePath is free to use. Usage is restricted to read

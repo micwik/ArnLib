@@ -18,7 +18,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **C4** Persist SAPI path traversal (`..`) lets a remote client delete, create or overwrite files outside the persist dir – [src/ArnPersist.cpp:1053](../src/ArnPersist.cpp#L1053) – fixed
 
 ### High
-- [ ] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107)
+- [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated encryption version)
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
 - [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889)
@@ -108,6 +108,18 @@ Line 758 also skips spaces without checking `startPos < size`.
 - Add API `ArnServer/ArnClient::setSslConfiguration(...)` or `setCertificate/setPrivateKey/setCaCertificates`. Use the built-in key only as a legacy fallback, and warn when it is used.
 - `#if QT_VERSION >= QT_VERSION_CHECK(5,5,0)` → `QSsl::TlsV1_2OrLater`, else `QSsl::TlsV1_0` or `SecureProtocols` (Qt4).
 - Optional `VerifyPeer` against the configured CA.
+
+**Status – fixed (another way):** peers are still not identified (`VerifyNone`) and the built-in key stays. The goal is encryption, not identification. The public key only lets a *passive* eavesdropper decrypt when a cipher without forward secrecy (RSA key exchange) or an old protocol is used, so that is what got fixed:
+- New *encryption version*: 1 = legacy (`AnyProtocol`, all ciphers), 2 = TLS 1.2+ with forward-secret ciphers only (ECDHE/DHE or TLS 1.3).
+- `Arn::encryptVerMax` ([src/ArnInc/Arn.hpp](../src/ArnInc/Arn.hpp)) is the highest version the build supports: 2 for Qt ≥ 5.5, 1 otherwise.
+- `ArnClient/ArnServer::setEncryptVerMin()`/`encryptVerMin()` set the lowest version accepted. The default is 1, and the value is silently clamped to `1..encryptVerMax`.
+- In `EncryptAsk`, both sides send `encryptVerMin`/`encryptVerMax`. A legacy 5.x peer sends neither, which counts as 1/1. The used version is `min(localMax, remoteMax)`. If that is below either side's minimum, encryption is refused: the client gets `loginRequired(5)` and the server replies `encrypt=0` and keeps blocking commands. This is only checked when the policy says encrypt. `Arn::EncryptPolicy` and its wire value are unchanged.
+- With version 2, the socket is restricted before the handshake (`applyEncryptVer()`), and the session is checked after `encrypted()` (`checkEncryptedSession()`). On failure: error log + abort.
+- `ArnDiscoverAdvertise` also advertises `encryptVerMin`/`encryptVerMax`. The `encryptPolicy` text is unchanged.
+- The CA certificate was removed from the SSL configuration, because it did nothing with `VerifyNone`.
+- Result: two new peers get version 2 automatically, while new ↔ old peers still connect with version 1 unless a minimum of 2 is set.
+- Tested with Qt 6 and OpenSSL 3.1 using new/old library pairs: TLS 1.3 by default between new peers, `loginRequired(5)` against an old peer when min = 2, legacy with min = 1, no encryption with PreferNo. A peer that only offers RSA key exchange (TLS 1.2) gets a handshake failure against version 2.
+- Still open: an active man-in-the-middle is not detected (no identification), and the plaintext `EncryptAsk` negotiation can be changed by one. The downgrade protection (binding the negotiation into the login hash) moves to **H4**, together with the protocol bump.
 
 ### H2 – `ArnLinkHandle` null `this`
 **Where:** [src/ArnLinkHandle.cpp:40-160](../src/ArnLinkHandle.cpp#L40) (`null()` returns `*nullPtr()`)

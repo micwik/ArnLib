@@ -363,6 +363,26 @@ public:
      */
     void  setEncryptPolicy( const Arn::EncryptPolicy& pol);
 
+    //! Get the client lowest accepted encryption version
+    /*! \return the lowest accepted encryption version.
+     *  \see setEncryptVerMin()
+     */
+    int  encryptVerMin()  const;
+
+    //! Set the client lowest accepted encryption version
+    /*! The used encryption version is negotiated as the highest version supported by
+     *  both client and server. If this version is lower than the lowest accepted version
+     *  of either side, the encryption is refused (loginRequired() with code 5).
+     *  This is only applied when the connection is encrypted, see setEncryptPolicy().
+     *
+     *  This must be used before connection is started.
+     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::encryptVerMax.
+     *  \param[in] ver is the lowest accepted encryption version.
+     *  \see Arn::encryptVerMax
+     *  \see isEncrypted()
+     */
+    void  setEncryptVerMin( int ver);
+
     //! Generate a hashed password from clear text password
     /*! \param[in] password is the clear text password.
      *  \return the hashed password, e.g "{A5ha62Aug}"
@@ -504,7 +524,7 @@ signals:
      *             2 = Client deny, server gave bad password (fake server?)
      *             3 = Client deny, server not support login
      *             4 = Client deny, server bad negotiate sequence
-     *             5 = Client deny, encryption policy not satisfied
+     *             5 = Client deny, encryption policy or encryption version not satisfied
      *  \see loginToArn()
      */
     void  loginRequired( int contextCode);
