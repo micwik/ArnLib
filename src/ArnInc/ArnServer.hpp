@@ -48,6 +48,8 @@ class ArnItemNetEar;
 class ArnServer;
 class QTcpServer;
 class QSslSocket;
+class QSslCertificate;
+class QSslKey;
 
 
 class ArnServerSession : public QObject
@@ -67,12 +69,14 @@ signals:
     void  infoReceived( int type);
     void  loginCompleted();
     void  messageReceived( int type, const QByteArray& data);
+    void  loginResult( const QString& user, const QHostAddress& addr, int result);
 
 private slots:
     void  shutdown();
     void  doDestroyArnTree( const QString& path, bool isGlobal);
     void  onCommandDelete( const QString& path);
     void  doSyncStateChanged( int state);
+    void  doLoginResult( const QString& user, int result);
 
 private:
     QSslSocket*  _socket;
@@ -106,6 +110,21 @@ public:
             NetSync
         };
         MQ_DECLARE_ENUM( Type)
+    };
+
+    //! Result of a client login attempt, see loginResult()
+    struct LoginResult {
+        enum E {
+            //! Login ok
+            Ok          = 0,
+            //! Unknown user or wrong password
+            BadPassword = 1,
+            //! Man in the middle attack, the client knows the password but the connection differs
+            Attack      = 2,
+            //! Security version not accepted, or the client did not accept the server
+            Refused     = 3
+        };
+        MQ_DECLARE_ENUM( LoginResult)
     };
 
     //! Create an Arn _server_ object
@@ -201,24 +220,67 @@ public:
      */
     Arn::EncryptPolicy  encryptPolicy()  const;
 
-    //! Set the server lowest accepted encryption version
-    /*! The used encryption version is negotiated as the highest version supported by
+    //! Set the server lowest accepted security version
+    /*! The used security version is negotiated as the highest version supported by
      *  both server and client. If this version is lower than the lowest accepted version
-     *  of either side, the encryption is refused. This is only applied when the connection
-     *  is encrypted, see setEncryptPolicy().
+     *  of either side, the encryption and the login are refused, also when the connection
+     *  is not encrypted. Sessions from noLoginNets (no login) use version 1 as lowest, and
+     *  free paths are still readable without login.
      *
      *  This must be used before connection is started.
-     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::encryptVerMax.
-     *  \param[in] ver is the lowest accepted encryption version.
-     *  \see Arn::encryptVerMax
+     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::securityVerMax.
+     *  \param[in] ver is the lowest accepted security version.
+     *  \see Arn::securityVerMax
      */
-    void  setEncryptVerMin( int ver);
+    void  setSecurityVerMin( int ver);
 
-    //! Get the server lowest accepted encryption version
-    /*! \return the lowest accepted encryption version.
-     *  \see setEncryptVerMin()
+    //! Get the server lowest accepted security version
+    /*! \return the lowest accepted security version.
+     *  \see setSecurityVerMin()
      */
-    int  encryptVerMin()  const;
+    int  securityVerMin()  const;
+
+    //! Set an own (unique) server certificate instead of the built-in certificate
+    /*! An own certificate makes security version 2 protect against man in the middle
+     *  attacks: the login of each client is bound to the certificate, so a man in the
+     *  middle can't relay the login. Clients need no setting, they don't store anything.
+     *
+     *  The protection applies when:
+     *  - The connection uses login (not for noLoginNets).
+     *  - At least server or client uses Arn::EncryptPolicy::MustHave.
+     *
+     *  With an own certificate, the login (and encryption) must use security version 2,
+     *  also when the connection is not encrypted. The encryption policy, noLoginNets and
+     *  free paths are applied as usual.
+     *  Detected attacks are reported by loginResult() and ArnM::errorLog() with
+     *  ArnError::MitmDetected.
+     *
+     *  The key is created once, e.g:
+     *  \code
+     *  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 \
+     *    -subj "/CN=ArnServer" -keyout arnserver.key.pem -out arnserver.cert.pem
+     *  \endcode
+     *  This must be used before connection is started.
+     *  \param[in] cert is the server certificate.
+     *  \param[in] key is the private key of the certificate.
+     *  \see loadSslCertificate()
+     *  \see hasOwnCertificate()
+     */
+    void  setSslCertificate( const QSslCertificate& cert, const QSslKey& key);
+
+    //! Load an own (unique) server certificate from PEM files
+    /*! \param[in] certFile is the certificate file.
+     *  \param[in] keyFile is the private key file (RSA, EC or DSA, not encrypted).
+     *  \retval false if the files can't be read or are not valid.
+     *  \see setSslCertificate()
+     */
+    bool  loadSslCertificate( const QString& certFile, const QString& keyFile);
+
+    //! Is an own (unique) server certificate used
+    /*! \retval true if an own certificate is set.
+     *  \see setSslCertificate()
+     */
+    bool  hasOwnCertificate()  const;
 
     //! Add a new "freePath"
     /*! A freePath can be used even if not logged in to an ArnServer that demands login.
@@ -258,9 +320,26 @@ public:
     ArnSyncLogin*  arnLogin()  const;
     ArnServerSession*  getSession()  const;
     QByteArray  whoIAm()  const;
+    int  securityVerMinUsed()  const;
+    QSslCertificate  sslCertificate()  const;
+    QSslKey  sslPrivateKey()  const;
+    //! \endcond
 
 signals:
+    //! \cond ADV
     void  newSession();
+    //! \endcond
+
+    //! Signal emitted for each client login attempt
+    /*! Can be used for logging, detecting password guessing and man in the middle attacks.
+     *  \param[in] user is the user name given by the client.
+     *  \param[in] addr is the address of the client.
+     *  \param[in] result is the result of the login, see ArnServer::LoginResult.
+     *  \see setSslCertificate()
+     */
+    void  loginResult( const QString& user, const QHostAddress& addr, int result);
+
+    //! \cond ADV
 
 protected:
     ArnServer( ArnServerPrivate& dd, QObject* parent);

@@ -32,6 +32,9 @@
 #include "ArnSyncLogin.hpp"
 #include "ArnInc/ArnLib.hpp"
 #include <QCryptographicHash>
+#if QT_VERSION >= 0x050500
+# include <QMessageAuthenticationCode>
+#endif
 #include <QString>
 #include <QDebug>
 
@@ -69,6 +72,25 @@ QByteArray ArnSyncLogin::pwHashXchg(uint saltA, uint saltB, const QString& passw
     QCryptographicHash  hasher( QCryptographicHash::Sha1);
     hasher.addData( pwSalted);
     return hasher.result().toHex();
+}
+
+
+//// Login proof for security version 2, HMAC-SHA256 keyed by the hashed password
+//// label is direction & type of proof, fp is the server certificate fingerprint (can be empty)
+QByteArray  ArnSyncLogin::pwHashXchg2( const QByteArray& label, uint saltA, uint saltB,
+                                       const QString& password, const QByteArray& fp)
+{
+#if QT_VERSION >= 0x050500
+    QByteArray  msg = label
+                    + "." + QByteArray::number( saltA, 16)
+                    + "." + QByteArray::number( saltB, 16)
+                    + "." + fp;
+
+    return QMessageAuthenticationCode::hash( msg, password.toUtf8(), QCryptographicHash::Sha256).toHex();
+#else
+    Q_UNUSED(label)  Q_UNUSED(saltA)  Q_UNUSED(saltB)  Q_UNUSED(password)  Q_UNUSED(fp)
+    return QByteArray();  // Not supported, never matches a valid proof
+#endif
 }
 
 

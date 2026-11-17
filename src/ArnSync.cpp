@@ -34,6 +34,7 @@
 #include "ArnItemNet.hpp"
 #include "ArnLink.hpp"
 #include "ArnInc/ArnClient.hpp"
+#include "ArnInc/ArnServer.hpp"
 #include "ArnInc/ArnMonEvent.hpp"
 #include "ArnInc/ArnEvent.hpp"
 #include "ArnInc/Arn.hpp"
@@ -44,6 +45,7 @@
 #include <QSslConfiguration>
 #include <QSslKey>
 #include <QSslCipher>
+#include <QCryptographicHash>
 #include <QFile>
 
 #include <QString>
@@ -79,15 +81,17 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _loginNextSeq     = 0;
     _loginSalt1       = 0;
     _loginSalt2       = 0;
+    _loginOwnResult   = ArnServer::LoginResult::BadPassword;
+    _isPeerVerified   = false;
     _trafficIn        = 0;
     _trafficOut       = 0;
     _clientSyncMode   = Arn::ClientSyncMode::Invalid;
     _encryptPol       = Arn::EncryptPolicy::PreferNo;
     _remoteEncryptPol = Arn::EncryptPolicy::Refuse;  // Default legacy, encryption not available remote
-    _encryptVerMin       = 1;
-    _remoteEncryptVerMin = 1;  // Default legacy
-    _remoteEncryptVerMax = 1;  // Default legacy
-    _useEncryptVer       = 1;
+    _securityVerMin       = 1;
+    _remoteSecurityVerMin = 1;  // Default legacy
+    _remoteSecurityVerMax = 1;  // Default legacy
+    _useSecurityVer       = 1;
     _allow            = _isClientSide ? Arn::Allow::All : Arn::Allow::None;
     _remoteAllow      = Arn::Allow::None;
     _freePathTab     += Arn::fullPath( Arn::pathLocalSys + "Legal/");
@@ -109,6 +113,14 @@ void  ArnSync::setArnLogin( ArnSyncLogin* arnLogin)
 }
 
 
+//// Own server certificate instead of built-in, must be set before start()
+void  ArnSync::setSslCertificate( const QSslCertificate& cert, const QSslKey& key)
+{
+    _localCert = cert;
+    _localKey  = key;
+}
+
+
 void  ArnSync::start()
 {
     QString  fileBase = Arn::resourceArnLib + "ssl/";
@@ -121,12 +133,16 @@ void  ArnSync::start()
     if (!file.open( QIODevice::ReadOnly | QIODevice::Text)) qCritical() << "Can't open SSL Key-file";
     QSslKey  key( file.readAll(), QSsl::Rsa, QSsl::Pem);
     file.close();
+    if (!_localCert.isNull() && !_localKey.isNull()) {  // Use own server certificate
+        cert = _localCert;
+        key  = _localKey;
+    }
 
     QSslConfiguration sslConfiguration = _socket->sslConfiguration();
     sslConfiguration.setPeerVerifyMode( QSslSocket::VerifyNone);
     sslConfiguration.setLocalCertificate( cert); // set domain cert
     sslConfiguration.setPrivateKey( key); // set domain key
-    sslConfiguration.setProtocol( QSsl::AnyProtocol);  // Legacy, restricted by applyEncryptVer()
+    sslConfiguration.setProtocol( QSsl::AnyProtocol);  // Legacy, restricted by applySecurityVer()
     _socket->setSslConfiguration( sslConfiguration);
 
     // qDebug() << "sslLibraryBuildVersion: " << _socket->sslLibraryBuildVersionString();
@@ -457,15 +473,28 @@ void ArnSync::setEncryptPolicy( const Arn::EncryptPolicy& pol)
 }
 
 
-int  ArnSync::encryptVerMin()  const
+int  ArnSync::securityVerMin()  const
 {
-    return _encryptVerMin;
+    return _securityVerMin;
 }
 
 
-void  ArnSync::setEncryptVerMin( int ver)
+void  ArnSync::setSecurityVerMin( int ver)
 {
-    _encryptVerMin = qBound( 1, ver, int(Arn::encryptVerMax));
+    _securityVerMin = qBound( 1, ver, int(Arn::securityVerMax));
+}
+
+
+int  ArnSync::securityVer()  const
+{
+    return _useSecurityVer;
+}
+
+
+//// True when logged in with security version 2 to a server with own (not built-in) certificate
+bool  ArnSync::isPeerVerified()  const
+{
+    return _isPeerVerified;
 }
 
 
@@ -609,35 +638,35 @@ int  ArnSync::checkEncryptPolicy()  const
 }
 
 
-//// Get remote encryption versions, legacy remote don't send them and defaults to version 1.
+//// Get remote security versions, legacy remote don't send them and defaults to version 1.
 //// The used version is the highest version supported by both sides.
-void  ArnSync::setRemoteEncryptVer( const XStringMap& xmIn)
+void  ArnSync::setRemoteSecurityVer( const XStringMap& xmIn)
 {
-    _remoteEncryptVerMin = qMax( 1, xmIn.value("encryptVerMin", "1").toInt());
-    _remoteEncryptVerMax = qMax( 1, xmIn.value("encryptVerMax", "1").toInt());
-    _useEncryptVer       = qMin( int(Arn::encryptVerMax), _remoteEncryptVerMax);
+    _remoteSecurityVerMin = qMax( 1, xmIn.value("securityVerMin", "1").toInt());
+    _remoteSecurityVerMax = qMax( 1, xmIn.value("securityVerMax", "1").toInt());
+    _useSecurityVer       = qMin( int(Arn::securityVerMax), _remoteSecurityVerMax);
 }
 
 
-void  ArnSync::addEncryptVer( XStringMap& xmOut)  const
+void  ArnSync::addSecurityVer( XStringMap& xmOut)  const
 {
-    xmOut.addNum("encryptVerMin", _encryptVerMin);
-    xmOut.addNum("encryptVerMax", int(Arn::encryptVerMax));
+    xmOut.addNum("securityVerMin", _securityVerMin);
+    xmOut.addNum("securityVerMax", int(Arn::securityVerMax));
 }
 
 
-//// True if the used encryption version is accepted by both sides
-bool  ArnSync::isEncryptVerOk()  const
+//// True if the used security version is accepted by both sides
+bool  ArnSync::isSecurityVerOk()  const
 {
-    return (_useEncryptVer >= _encryptVerMin) && (_useEncryptVer >= _remoteEncryptVerMin);
+    return (_useSecurityVer >= _securityVerMin) && (_useSecurityVer >= _remoteSecurityVerMin);
 }
 
 
-//// Restrict the ssl configuration to the used encryption version, must be done before handshake
-bool  ArnSync::applyEncryptVer()
+//// Restrict the ssl configuration to the used security version, must be done before handshake
+bool  ArnSync::applySecurityVer()
 {
     QSslConfiguration  sslConfiguration = _socket->sslConfiguration();
-    if (_useEncryptVer < 2) {  // Legacy, no restrictions (socket can be reused from a restricted session)
+    if (_useSecurityVer < 2) {  // Legacy, no restrictions (socket can be reused from a restricted session)
         sslConfiguration.setProtocol( QSsl::AnyProtocol);
         sslConfiguration.setCiphers( QSslConfiguration::defaultConfiguration().ciphers());
         _socket->setSslConfiguration( sslConfiguration);
@@ -658,25 +687,25 @@ bool  ArnSync::applyEncryptVer()
             ciphers += cipher;
     }
     if (ciphers.isEmpty()) {
-        ArnM::errorLog( QString(tr("No ssl ciphers available for encryption version ")) +
-                        QString::number( _useEncryptVer), ArnError::NeedEncrypted);
+        ArnM::errorLog( QString(tr("No ssl ciphers available for security version ")) +
+                        QString::number( _useSecurityVer), ArnError::NeedEncrypted);
         return false;
     }
     sslConfiguration.setCiphers( ciphers);
     _socket->setSslConfiguration( sslConfiguration);
     return true;
 #else
-    ArnM::errorLog( QString(tr("Encryption version not supported: ")) + QString::number( _useEncryptVer),
+    ArnM::errorLog( QString(tr("Security version not supported: ")) + QString::number( _useSecurityVer),
                     ArnError::NeedEncrypted);
     return false;
 #endif
 }
 
 
-//// Check that the established ssl session satisfies the used encryption version
+//// Check that the established ssl session satisfies the used security version
 bool  ArnSync::checkEncryptedSession()  const
 {
-    if (_useEncryptVer < 2)  return true;  // Legacy, no restrictions
+    if (_useSecurityVer < 2)  return true;  // Legacy, no restrictions
 
 #if QT_VERSION >= 0x050500
     QSsl::SslProtocol  prot = _socket->sessionProtocol();
@@ -690,6 +719,96 @@ bool  ArnSync::checkEncryptedSession()  const
 #else
     return false;
 #endif
+}
+
+
+//// Fingerprint of the built-in certificate, used to tell if server has own certificate
+static QByteArray  builtInCertFingerprint()
+{
+    static QByteArray  fp;
+#if QT_VERSION >= 0x050500
+    if (fp.isEmpty()) {
+        QFile  file( Arn::resourceArnLib + "ssl/ArnLib.cert.pem");
+        if (file.open( QIODevice::ReadOnly | QIODevice::Text))
+            fp = QSslCertificate( file.readAll(), QSsl::Pem).digest( QCryptographicHash::Sha256).toHex();
+    }
+#endif
+    return fp;
+}
+
+
+//// Fingerprint of the server certificate as seen from this side, empty if not encrypted
+QByteArray  ArnSync::certFingerprint()  const
+{
+#if QT_VERSION >= 0x050500
+    if (!_socket->isEncrypted())  return QByteArray();
+
+    QSslCertificate  cert = _isClientSide ? _socket->peerCertificate() : _socket->localCertificate();
+    return cert.digest( QCryptographicHash::Sha256).toHex();
+#else
+    return QByteArray();
+#endif
+}
+
+
+//// Add own login proof. Security version 2 binds the proof to the connection (certificate)
+void  ArnSync::addProofSet( XStringMap& xsm, const QString& pwHash, uint saltOwn, uint saltPeer)  const
+{
+    if (_useSecurityVer >= 2) {
+        QByteArray  dir = _isClientSide ? "C" : "S";
+        QByteArray  fp  = certFingerprint();
+        xsm.add("pass",   ArnSyncLogin::pwHashXchg2( dir, saltOwn, saltPeer, pwHash));
+        xsm.add("passCh", ArnSyncLogin::pwHashXchg2( dir + "B", saltOwn, saltPeer, pwHash, fp));
+        xsm.add("fp", fp);
+    }
+    else {  // Legacy
+        xsm.add("pass", ArnSyncLogin::pwHashXchg( saltOwn, saltPeer, pwHash));
+    }
+}
+
+
+//// Verify remote login proof, same logic for both sides. Returns ArnServer::LoginResult
+//// Attack: Remote knows password, but the connection or negotiation differs (man in the middle)
+int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, uint saltPeer, uint saltOwn)  const
+{
+    QByteArray  pass = xsm.value("pass");
+    if (pass.isEmpty())  return ArnServer::LoginResult::BadPassword;
+
+    if (xsm.indexOf("passCh") >= 0) {  // Remote use security version 2 login
+#if QT_VERSION >= 0x050500
+        QByteArray  dir = _isClientSide ? "S" : "C";
+        if (pass != ArnSyncLogin::pwHashXchg2( dir, saltPeer, saltOwn, pwHash))
+            return ArnServer::LoginResult::BadPassword;
+
+        QByteArray  fp = xsm.value("fp");
+        if (xsm.value("passCh") != ArnSyncLogin::pwHashXchg2( dir + "B", saltPeer, saltOwn, pwHash, fp))
+            return ArnServer::LoginResult::Attack;  // Fingerprint changed on the way
+        if (fp != certFingerprint())
+            return ArnServer::LoginResult::Attack;  // Not the same connection
+        if (_useSecurityVer < 2)
+            return ArnServer::LoginResult::Attack;  // Negotiated version changed on the way
+        return ArnServer::LoginResult::Ok;
+#else
+        return ArnServer::LoginResult::BadPassword;  // Not supported
+#endif
+    }
+
+    //// Legacy login proof
+    if (pass != ArnSyncLogin::pwHashXchg( saltPeer, saltOwn, pwHash))
+        return ArnServer::LoginResult::BadPassword;
+    if (_useSecurityVer >= 2)
+        return ArnServer::LoginResult::Attack;  // Negotiated version changed on the way
+    return ArnServer::LoginResult::Ok;
+}
+
+
+void  ArnSync::logAttack( const QByteArray& fpRemote)
+{
+    QString  addr = _socket->peerAddress().toString();
+    ArnM::errorLog( QString(tr("Detected by %1: user=%2 addr=%3 fpRemote=%4 fpLocal=%5"))
+                    .arg( _isClientSide ? "client" : "server", _loginUserName, addr,
+                          QString::fromLatin1( fpRemote), QString::fromLatin1( certFingerprint())),
+                    ArnError::MitmDetected, _sessionHandler);
 }
 
 
@@ -852,9 +971,9 @@ void  ArnSync::loginToArn()
     if (_loginUserName.isEmpty())  return;  // Empty username not valid, do nothing
     if (_loginNextSeq != -2)  return;  // Not in correct seq to perform this login step
 
-    QByteArray  pwHashX = ArnSyncLogin::pwHashXchg( _loginSalt1, _loginSalt2, _loginPwHash);
     XStringMap  xsm;
-    xsm.add("user", _loginUserName).add("pass", pwHashX);
+    xsm.add("user", _loginUserName);
+    addProofSet( xsm, _loginPwHash, _loginSalt1, _loginSalt2);
     sendLogin( 2, xsm);
     _loginNextSeq = 3;
 }
@@ -906,7 +1025,12 @@ uint  ArnSync::doCommandLogin()
         //// Client side
         _loginSalt2 = _commandMap.value("salt2").toUInt();
         bool  isRemoteDemandLogin = _commandMap.value("demand").toUInt() != 0;
-        if (_isDemandLogin || isRemoteDemandLogin) {
+        if ((_isDemandLogin || isRemoteDemandLogin) && !isSecurityVerOk()) {
+            _loginNextSeq = -1;  // No login with this security version, free paths still usable
+            _remoteAllow = Arn::Allow::None;
+            emit loginRequired(5);  // Client deny, security version not satisfied
+        }
+        else if (_isDemandLogin || isRemoteDemandLogin) {
             _loginNextSeq = -2;  // Temporary invalid seq while login is handled by application
             _remoteAllow = Arn::Allow::None;
             emit loginRequired( _loginReqCode);
@@ -925,26 +1049,46 @@ uint  ArnSync::doCommandLogin()
         //// Server side
         if (!_arnLogin)  return ArnError::LoginBad;
         QByteArray  userClient    = _commandMap.value("user");
-        QByteArray  pwHashXClient = _commandMap.value("pass");
-        QByteArray  pwHashXServer;
         _loginUserName = QString::fromUtf8( userClient.constData(), userClient.size());
 
         int stat = 0;
         _allow = Arn::Allow::None;  // Deafult no access
+        _loginOwnResult = ArnServer::LoginResult::BadPassword;
         const ArnSyncLogin::AccessSlot*  accSlot = _arnLogin->findAccess( userClient);
         if (accSlot) {
-            QByteArray  pwHashX = ArnSyncLogin::pwHashXchg( _loginSalt1, _loginSalt2, accSlot->pwHash);
-            if (pwHashXClient == pwHashX) {
-                _allow        = accSlot->allow;
-                pwHashXServer = ArnSyncLogin::pwHashXchg( _loginSalt2, _loginSalt1, accSlot->pwHash);
-                stat          = 1;
-            }
+            _loginOwnResult = verifyPeer( _commandMap, accSlot->pwHash, _loginSalt1, _loginSalt2);
+        }
+        if (_loginOwnResult == ArnServer::LoginResult::Attack) {
+            stat = 2;  // Client knows password, but not same connection
+            logAttack( _commandMap.value("fp"));
+            emit loginResult( _loginUserName, ArnServer::LoginResult::Attack);
+        }
+        else if (!isSecurityVerOk()) {  // Login not accepted with this security version
+            _allow = Arn::Allow::None;
+            stat   = 0;
+            _loginOwnResult = ArnServer::LoginResult::Refused;
+            sendMessage( MessageType::ChatPrio, "ArnServer deny, security version not satisfied");
+            ArnM::errorLog( QString(tr("Login refused: user=%1 addr=%2 securityVer=%3 min=%4 remoteMin=%5"))
+                            .arg( _loginUserName, _socket->peerAddress().toString())
+                            .arg( _useSecurityVer).arg( _securityVerMin).arg( _remoteSecurityVerMin),
+                            ArnError::SecurityVerRefused, _sessionHandler);
+            emit loginResult( _loginUserName, ArnServer::LoginResult::Refused);
+        }
+        else if (_loginOwnResult == ArnServer::LoginResult::Ok) {
+            _allow = accSlot->allow;
+            stat   = 1;
+        }
+        else {
+            emit loginResult( _loginUserName, ArnServer::LoginResult::BadPassword);
         }
 
         XStringMap  xsm;
         xsm.add("stat", QByteArray::number( stat));
         xsm.add("allow", QByteArray::number( _allow.toInt()));
-        xsm.add("pass", pwHashXServer);
+        if (stat)  // Only give own proof to a client that has proved the password
+            addProofSet( xsm, accSlot->pwHash, _loginSalt2, _loginSalt1);
+        else
+            xsm.add("pass", QByteArray());
         sendLogin( 3, xsm);
         _loginNextSeq = 4;
         break;
@@ -956,24 +1100,32 @@ uint  ArnSync::doCommandLogin()
         //// Client side
         int  statServer = _commandMap.value("stat").toInt();
         _remoteAllow = Arn::Allow::fromInt( _commandMap.value("allow").toInt());
-        QByteArray  pwHashXServer = _commandMap.value("pass");
 
-        QByteArray  pwHashX = ArnSyncLogin::pwHashXchg( _loginSalt2, _loginSalt1, _loginPwHash);
         int  stat = 0;
         if (!statServer)
             _loginReqCode = 1;  // Server deny, login retry
-        else if (pwHashXServer != pwHashX)
-            _loginReqCode = 2;  // Client deny, server not ok
-        else
-            stat = 1;  // All ok
+        else {
+            int  res = verifyPeer( _commandMap, _loginPwHash, _loginSalt2, _loginSalt1);
+            if (res == ArnServer::LoginResult::BadPassword)
+                _loginReqCode = 2;  // Client deny, server not ok
+            else if ((res == ArnServer::LoginResult::Attack) || (statServer == 2)) {
+                _loginReqCode = 6;  // Client deny, man in the middle attack
+                stat = 2;
+                logAttack( _commandMap.value("fp"));
+            }
+            else
+                stat = 1;  // All ok
+        }
+        _isPeerVerified = (stat == 1) && (_useSecurityVer >= 2) && _socket->isEncrypted()
+                       && (certFingerprint() != builtInCertFingerprint());
 
         XStringMap  xsm;
         xsm.add("stat", QByteArray::number( stat));
-        xsm.add("allow", QByteArray::number( stat ? _allow.toInt() : 0));
+        xsm.add("allow", QByteArray::number( (stat == 1) ? _allow.toInt() : 0));
         sendLogin( 4, xsm);
         _loginNextSeq = -1;
 
-        if (stat) {
+        if (stat == 1) {
             emit loginCompleted();
             startNormalSync();
         }
@@ -991,9 +1143,23 @@ uint  ArnSync::doCommandLogin()
         _remoteAllow = Arn::Allow::fromInt( _commandMap.value("allow").toInt());
         _loginNextSeq = -1;
 
-        if (stat) {
+        bool  isOwnOk = _loginOwnResult == ArnServer::LoginResult::Ok;
+        bool  isOk    = (stat == 1) && isOwnOk;  // Both sides must verify ok (all versions)
+        if (isOk) {
+            emit loginResult( _loginUserName, ArnServer::LoginResult::Ok);
             emit loginCompleted();
             setState( State::Normal);
+        }
+        else if (stat == 2) {  // Client detected attack
+            if (_loginOwnResult != ArnServer::LoginResult::Attack) {  // Not already reported
+                ArnM::errorLog( QString(tr("Reported by client: user=%1 addr=%2"))
+                                .arg( _loginUserName, _socket->peerAddress().toString()),
+                                ArnError::MitmDetected, _sessionHandler);
+                emit loginResult( _loginUserName, ArnServer::LoginResult::Attack);
+            }
+        }
+        else if (isOwnOk) {
+            emit loginResult( _loginUserName, ArnServer::LoginResult::Refused);
         }
         break;
     }
@@ -1388,9 +1554,9 @@ uint  ArnSync::doCommandInfo()
     //// Internal info types
     case InfoType::EncryptAsk: {
         _remoteEncryptPol = Arn::EncryptPolicy::fromInt( xmIn.value("encryptPol").toInt());
-        setRemoteEncryptVer( xmIn);
+        setRemoteSecurityVer( xmIn);
         xmOut.addNum("encryptPol", _encryptPol.toInt());
-        addEncryptVer( xmOut);
+        addSecurityVer( xmOut);
         int chPol = checkEncryptPolicy();
         if (chPol >= 0) {  // Encryption policy satisfied
             _needEncrypted = chPol > 0;
@@ -1399,7 +1565,7 @@ uint  ArnSync::doCommandInfo()
     }
     case InfoType::EncryptReq: {
         bool clientEncrypt = xmIn.value("encrypt").toInt() != 0;
-        bool serverEncrypt = _needEncrypted && isEncryptVerOk();  // Refuse if encryption version not accepted
+        bool serverEncrypt = _needEncrypted && isSecurityVerOk();  // Refuse if security version not accepted
         xmOut.addNum("encrypt", serverEncrypt);
 
         if (clientEncrypt && serverEncrypt) {  // Encryption accepted by server & client
@@ -1538,10 +1704,11 @@ void  ArnSync::connected()
     _remoteVer[1]     = 0;
     _remoteAllow      = Arn::Allow::None;
     _remoteEncryptPol = Arn::EncryptPolicy::Refuse;  // Default legacy, encryption not available remote
-    _remoteEncryptVerMin = 1;  // Default legacy
-    _remoteEncryptVerMax = 1;  // Default legacy
-    _useEncryptVer       = 1;
+    _remoteSecurityVerMin = 1;  // Default legacy
+    _remoteSecurityVerMax = 1;  // Default legacy
+    _useSecurityVer       = 1;
     _needEncrypted    = false;
+    _isPeerVerified   = false;
 
     setState( State::Version);
     XStringMap  xsm;
@@ -1554,8 +1721,8 @@ void  ArnSync::onEncrypted()
 {
     // qDebug() << "OnEncrypted prot=" << _socket->sessionProtocol() << "cipher=" << _socket->sessionCipher().name();
     if (!checkEncryptedSession()) {
-        ArnM::errorLog( QString(tr("Encrypted session not satisfying encryption version ")) +
-                        QString::number( _useEncryptVer), ArnError::NeedEncrypted);
+        ArnM::errorLog( QString(tr("Encrypted session not satisfying security version ")) +
+                        QString::number( _useSecurityVer), ArnError::NeedEncrypted);
         if (_isClientSide)
             emit loginRequired(5);  // Client deny, encryption policy not satisfied
         _socket->abort();
@@ -1582,7 +1749,7 @@ void ArnSync::onSslErrors( const QList<QSslError>& errors)
 void  ArnSync::doStartServerEncryption()
 {
     // qDebug() << "Starting server encryption prot=" << _socket->protocol();
-    if (!applyEncryptVer()) {
+    if (!applySecurityVer()) {
         _socket->abort();
         return;
     }
@@ -1593,7 +1760,7 @@ void  ArnSync::doStartServerEncryption()
 void  ArnSync::doStartClientEncryption()
 {
     // qDebug() << "Starting client encryption prot=" << _socket->protocol();
-    if (!applyEncryptVer()) {
+    if (!applySecurityVer()) {
         emit loginRequired(5);  // Client deny, encryption policy not satisfied
         _socket->abort();
         return;
@@ -1721,7 +1888,7 @@ void  ArnSync::doInfoInternal( int infoType, const QByteArray& data)
             setState( State::Info);
             _curInfoType = InfoType::EncryptAsk;
             xmOut.addNum("encryptPol", _encryptPol.toInt());
-            addEncryptVer( xmOut);
+            addSecurityVer( xmOut);
             sendInfo( _curInfoType, xmOut.toXString());
         }
         else {
@@ -1737,9 +1904,9 @@ void  ArnSync::doInfoInternal( int infoType, const QByteArray& data)
         break;
     case InfoType::EncryptAsk: {
         _remoteEncryptPol = Arn::EncryptPolicy::fromInt( xmIn.value("encryptPol").toInt());
-        setRemoteEncryptVer( xmIn);
+        setRemoteSecurityVer( xmIn);
         int chPol = checkEncryptPolicy();
-        if ((chPol > 0) && !isEncryptVerOk()) {  // Encryption version not accepted
+        if ((chPol > 0) && !isSecurityVerOk()) {  // Security version not accepted
             emit loginRequired(5);  // Client deny, encryption policy not satisfied
         }
         else if (chPol >= 0) {  // Encryption policy satisfied

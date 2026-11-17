@@ -18,10 +18,10 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **C4** Persist SAPI path traversal (`..`) lets a remote client delete, create or overwrite files outside the persist dir – [src/ArnPersist.cpp:1053](../src/ArnPersist.cpp#L1053) – fixed
 
 ### High
-- [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated encryption version)
+- [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated security version, MITM protection with own server certificate)
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
-- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889)
+- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (problem 1 fixed)
 - [ ] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600)
 - [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
 - [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
@@ -110,16 +110,47 @@ Line 758 also skips spaces without checking `startPos < size`.
 - Optional `VerifyPeer` against the configured CA.
 
 **Status – fixed (another way):** peers are still not identified (`VerifyNone`) and the built-in key stays. The goal is encryption, not identification. The public key only lets a *passive* eavesdropper decrypt when a cipher without forward secrecy (RSA key exchange) or an old protocol is used, so that is what got fixed:
-- New *encryption version*: 1 = legacy (`AnyProtocol`, all ciphers), 2 = TLS 1.2+ with forward-secret ciphers only (ECDHE/DHE or TLS 1.3).
-- `Arn::encryptVerMax` ([src/ArnInc/Arn.hpp](../src/ArnInc/Arn.hpp)) is the highest version the build supports: 2 for Qt ≥ 5.5, 1 otherwise.
-- `ArnClient/ArnServer::setEncryptVerMin()`/`encryptVerMin()` set the lowest version accepted. The default is 1, and the value is silently clamped to `1..encryptVerMax`.
-- In `EncryptAsk`, both sides send `encryptVerMin`/`encryptVerMax`. A legacy 5.x peer sends neither, which counts as 1/1. The used version is `min(localMax, remoteMax)`. If that is below either side's minimum, encryption is refused: the client gets `loginRequired(5)` and the server replies `encrypt=0` and keeps blocking commands. This is only checked when the policy says encrypt. `Arn::EncryptPolicy` and its wire value are unchanged.
-- With version 2, the socket is restricted before the handshake (`applyEncryptVer()`), and the session is checked after `encrypted()` (`checkEncryptedSession()`). On failure: error log + abort.
-- `ArnDiscoverAdvertise` also advertises `encryptVerMin`/`encryptVerMax`. The `encryptPolicy` text is unchanged.
+- New *security version*, covering both encryption and login: 1 = legacy (`AnyProtocol`, all ciphers, SHA-1 login), 2 = TLS 1.2+ with forward-secret ciphers only (ECDHE/DHE or TLS 1.3) and the bound HMAC-SHA256 login (below). The version is negotiated also on unencrypted connections and decides the login method.
+- `Arn::securityVerMax` ([src/ArnInc/Arn.hpp](../src/ArnInc/Arn.hpp)) is the highest version the build supports: 2 for Qt ≥ 5.5, 1 otherwise.
+- `ArnClient/ArnServer::setSecurityVerMin()`/`securityVerMin()` set the lowest version accepted. The default is 1, and the value is silently clamped to `1..securityVerMax`.
+- In `EncryptAsk`, both sides send `securityVerMin`/`securityVerMax`. A legacy 5.x peer sends neither, which counts as 1/1. The used version is `min(localMax, remoteMax)`. If that is below either side's minimum, encryption and login are refused:
+  - encrypted: the client gets `loginRequired(5)`, and the server replies `encrypt=0` and keeps blocking commands;
+  - login, also unencrypted: the client gets `loginRequired(5)` at seq 1. The server refuses at seq 2 with `stat=0`, a chat message, `ArnError::SecurityVerRefused` and `loginResult(Refused)`. The connection stays up without rights, so free paths are still readable.
+  - Sessions from `noLoginNets` (no login) use minimum 1 and work as before.
+  - `Arn::EncryptPolicy` and its wire value are unchanged.
+- With version 2, the socket is restricted before the handshake (`applySecurityVer()`), and the session is checked after `encrypted()` (`checkEncryptedSession()`). On failure: error log + abort.
+- `ArnDiscoverAdvertise` also advertises `securityVerMin`/`securityVerMax`. The `encryptPolicy` text is unchanged.
 - The CA certificate was removed from the SSL configuration, because it did nothing with `VerifyNone`.
 - Result: two new peers get version 2 automatically, while new ↔ old peers still connect with version 1 unless a minimum of 2 is set.
 - Tested with Qt 6 and OpenSSL 3.1 using new/old library pairs: TLS 1.3 by default between new peers, `loginRequired(5)` against an old peer when min = 2, legacy with min = 1, no encryption with PreferNo. A peer that only offers RSA key exchange (TLS 1.2) gets a handshake failure against version 2.
-- Still open: an active man-in-the-middle is not detected (no identification), and the plaintext `EncryptAsk` negotiation can be changed by one. The downgrade protection (binding the negotiation into the login hash) moves to **H4**, together with the protocol bump.
+
+**Man in the middle – fixed in security version 2 (server with own certificate):**
+- **Own certificate:** `ArnServer::setSslCertificate()` / `loadSslCertificate()` gives the server a unique certificate and key instead of the built-in one. Clients need no setting and store nothing.
+- **Symmetric bound login (HMAC-SHA256)** in [src/ArnSync.cpp](../src/ArnSync.cpp) (`addProofSet()`, `verifyPeer()`) and [src/ArnSyncLogin.cpp](../src/ArnSyncLogin.cpp) (`pwHashXchg2()`):
+  - Each side sends `pass` (password only), `passCh` (password + certificate fingerprint) and `fp`, the server certificate fingerprint as it sees it. `fp` is empty when not encrypted.
+  - Both sides check the peer's set the same way:
+    - wrong `pass` → bad password;
+    - right `pass`, but `passCh`/`fp` don't match its own connection, or the negotiated version was changed → **Attack**.
+  - A relaying MITM can't make both legs look alike: it doesn't have the server key, and stripping encryption on one leg gives an empty fingerprint there.
+- **Login sequence:**
+  - The server sends its own proof set only to a client that has proved the password, so nothing new can be guessed offline.
+  - seq 3 can carry `stat=2` (attack). The client's own verification decides, and gives `loginRequired(6)` on an attack.
+  - In all security versions, the server completes a login only if its own check was Ok **and** the client confirms in seq 4. This fixes H4 problem 1.
+- **Detection in the server application:**
+  - New signal `ArnServer::loginResult(user, addr, result)` with `ArnServer::LoginResult` = Ok / BadPassword / Attack / Refused, for every login (version 1 and 2).
+  - `ArnM::errorLog()` with the new `ArnError::MitmDetected`, on both sides.
+- **Mandatory parts:** a server with its own certificate demands version 2 for every login, also unencrypted (`ArnServer::securityVerMinUsed()`). The encryption policy, `noLoginNets` and free paths work as before.
+- **Client status:** `ArnClient::securityVer()` and `ArnClient::isServerVerified()`.
+- **Protection applies when:** the server has its own certificate, the connection uses login, and at least one side uses `MustHave`.
+- **Limits:**
+  - A MITM can block the server's proof set. The client then sees a generic failure (code 1), but the server still detects and reports the attack.
+  - Weak passwords can be guessed offline from a captured client proof (still H4).
+  - Free paths are readable before login.
+  - `noLoginNets` connections have no protection.
+- **Tested** (Qt 6.6, OpenSSL 3.1, loopback with a MITM proxy):
+  - Verified login with own certificate; plain login by policy; `noLoginNets`; legacy version 1 login; wrong password.
+  - MITM with the built-in key, with another certificate, with a dropped server proof, with a changed `fp`, with stripped encryption, and with a version downgrade: all detected as Attack on the server (and as code 6 on the client, except when the proof was dropped).
+  - A forged seq 4 confirmation is rejected.
 
 ### H2 – `ArnLinkHandle` null `this`
 **Where:** [src/ArnLinkHandle.cpp:40-160](../src/ArnLinkHandle.cpp#L40) (`null()` returns `*nullPtr()`)
@@ -134,7 +165,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 ### H4 – Login protocol weaknesses
 **Where:** [src/ArnSync.cpp:889-903](../src/ArnSync.cpp#L889), [:797-803](../src/ArnSync.cpp#L797), [src/ArnSyncLogin.cpp:63-83](../src/ArnSyncLogin.cpp#L63)
 **Problems:**
-1. Seq 4 on the server: `stat` comes from the client. After a failed password check the server still goes to `State::Normal` and emits `loginCompleted()`. Privileges stay `None`, but application code listening to `loginCompleted` is fooled. Fix: remember the server-side result from seq 2, and only complete when it was OK.
+1. Seq 4 on the server: `stat` comes from the client. After a failed password check the server still goes to `State::Normal` and emits `loginCompleted()`. Privileges stay `None`, but application code listening to `loginCompleted` is fooled. Fix: remember the server-side result from seq 2, and only complete when it was OK. – fixed (`ArnSync.cpp` seq 4, all versions)
 2. No lockout or back-off growth. Retries wait only 2 s, and a new connection resets that.
 3. Passwords are stored as unsalted SHA-1, and that hash works like the password itself (pass-the-hash). Salts are 32 bits, and offline brute force is easy on unencrypted links.
 

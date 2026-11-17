@@ -188,4 +188,21 @@ headers to your compiler flags and the ArnLib library to your linker list.
 <Br><Br>
 
 
+Encryption and server certificate    {#ins_encrypt}
+=================================
+
+The connection between ArnClient and ArnServer can be encrypted (TLS).
+To also protect against man in the middle attacks, give the server an own certificate.
+It is created once on the server, e.g:
+> openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 \ <Br>
+>   -subj "/CN=ArnServer" -keyout arnserver.key.pem -out arnserver.cert.pem <Br>
+
+Keep the key file secret and load it before the server is started:
+> arnServer->loadSslCertificate("arnserver.cert.pem", "arnserver.key.pem");
+
+The clients need no setting. For details about encryption policy, security version,
+the server certificate and attack detection, see \ref gen_encrypt "Encryption and security".
+<Br><Br>
+
+
     This Install.md file is based on documentation in the Qwt project.

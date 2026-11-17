@@ -34,6 +34,8 @@
 
 #include "ArnInc/ArnServer.hpp"
 #include <QTcpServer>
+#include <QSslCertificate>
+#include <QSslKey>
 
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
   #define ARNSOCKD  qintptr
@@ -71,7 +73,9 @@ private:
     ArnServer::Type  _serverType;
     bool  _isDemandLogin;
     Arn::EncryptPolicy  _encryptPol;
-    int  _encryptVerMin;
+    int  _securityVerMin;
+    QSslCertificate  _sslCert;  // Own server certificate, null for built-in
+    QSslKey  _sslKey;
 };
 
 #endif // ARNSERVER_P_HPP

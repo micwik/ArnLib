@@ -49,19 +49,25 @@ namespace Arn {
 
     const quint16  defaultTcpPort = 2022;
 
-    //! Highest encryption version supported by this build of ArnLib
-    /*! Encryption versions (used when the connection is encrypted):
-     *  - 1 = Legacy, any SSL/TLS protocol and cipher accepted by the backend.
+    //! Highest security version supported by this build of ArnLib
+    /*! A security version covers both the encryption (when used) and the login:
+     *  - 1 = Legacy, any SSL/TLS protocol and cipher accepted by the backend, SHA-1 login.
      *  - 2 = TLS 1.2 or later, only ciphers with forward secrecy (ECDHE/DHE or TLS 1.3).
+     *        The login (HMAC-SHA256) is bound to the connection, which protects against man in
+     *        the middle attacks when the server has an own certificate, see
+     *        ArnServer::setSslCertificate().
      *
      *  The used version is negotiated as the highest version supported by both sides.
-     *  \see ArnClient::setEncryptVerMin()
-     *  \see ArnServer::setEncryptVerMin()
+     *  It is negotiated also when the connection is not encrypted, and decides the login method.
+     *  The lowest accepted version applies to the login (on all connections) and to the
+     *  encryption. Connections not using login (noLoginNets) and free paths are not affected.
+     *  \see ArnClient::setSecurityVerMin()
+     *  \see ArnServer::setSecurityVerMin()
      */
 #if QT_VERSION >= 0x050500
-    const quint8  encryptVerMax = 2;
+    const quint8  securityVerMax = 2;
 #else
-    const quint8  encryptVerMax = 1;  // Qt4 and old Qt5: legacy only
+    const quint8  securityVerMax = 1;  // Qt4 and old Qt5: legacy only
 #endif
 
     extern const QString  pathLocal;

@@ -42,6 +42,8 @@
 #include <QMap>
 #include <QQueue>
 #include <QSslError>
+#include <QSslCertificate>
+#include <QSslKey>
 
 #define ARNRECNAME  ""
 #define MAX_BIG_INT  ( INT_MAX/2 )  // TODO: check if this can cause an over/underflow
@@ -107,6 +109,7 @@ public:
     ~ArnSync();
 
     void  setArnLogin( ArnSyncLogin* arnLogin);
+    void  setSslCertificate( const QSslCertificate& cert, const QSslKey& key);
     void  start();
     bool  isDemandLogin()  const;
     void  setDemandLogin( bool isDemandLogin);
@@ -138,8 +141,10 @@ public:
     void  setClientSyncMode( Arn::ClientSyncMode clientSyncMode);
     Arn::EncryptPolicy  encryptPolicy()  const;
     void  setEncryptPolicy( const Arn::EncryptPolicy& pol);
-    int  encryptVerMin()  const;
-    void  setEncryptVerMin( int ver);
+    int  securityVerMin()  const;
+    void  setSecurityVerMin( int ver);
+    int  securityVer()  const;
+    bool  isPeerVerified()  const;
     void  setSessionHandler( void* sessionHandler);
     void  setToRemotePathCB( ConVertPathCB toRemotePathCB);
     static QString  nullConvertPath( void* context, const QString& path);
@@ -158,6 +163,8 @@ signals:
     //! Signal emitted when the remote ArnServer demands a login.
     void  loginRequired( int contextCode);
     void  loginCompleted();
+    //! Signal emitted at server side for each login attempt, result is ArnServer::LoginResult
+    void  loginResult( const QString& user, int result);
 
 protected:
     virtual void  customEvent( QEvent* ev);
@@ -207,11 +214,15 @@ private:
     void  setState( State state);
     bool  isFreePath( const QString& path)  const;
     int  checkEncryptPolicy()  const;
-    void  setRemoteEncryptVer( const Arn::XStringMap& xmIn);
-    void  addEncryptVer( Arn::XStringMap& xmOut)  const;
-    bool  isEncryptVerOk()  const;
-    bool  applyEncryptVer();
+    void  setRemoteSecurityVer( const Arn::XStringMap& xmIn);
+    void  addSecurityVer( Arn::XStringMap& xmOut)  const;
+    bool  isSecurityVerOk()  const;
+    bool  applySecurityVer();
     bool  checkEncryptedSession()  const;
+    QByteArray  certFingerprint()  const;
+    void  addProofSet( Arn::XStringMap& xsm, const QString& pwHash, uint saltOwn, uint saltPeer)  const;
+    int  verifyPeer( const Arn::XStringMap& xsm, const QString& pwHash, uint saltPeer, uint saltOwn)  const;
+    void  logAttack( const QByteArray& fpRemote);
 
     void  doCommands();
     uint  doCommandSync();
@@ -276,15 +287,19 @@ private:
     QString  _loginUserName;
     QString  _loginPwHash;
     QTimer  _loginDelayTimer;
+    int  _loginOwnResult;  // Result of own verification of remote login proof (ArnServer::LoginResult)
+    bool  _isPeerVerified;
+    QSslCertificate  _localCert;  // Own server certificate, null for built-in
+    QSslKey  _localKey;
     Arn::Allow  _allow;
     Arn::Allow  _remoteAllow;
     Arn::ClientSyncMode  _clientSyncMode;
     Arn::EncryptPolicy  _encryptPol;
     Arn::EncryptPolicy  _remoteEncryptPol;
-    int  _encryptVerMin;
-    int  _remoteEncryptVerMin;
-    int  _remoteEncryptVerMax;
-    int  _useEncryptVer;
+    int  _securityVerMin;
+    int  _remoteSecurityVerMin;
+    int  _remoteSecurityVerMax;
+    int  _useSecurityVer;
 };
 //! \endcond
 

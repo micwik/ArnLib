@@ -180,6 +180,9 @@ ArnM::ArnM()
     _errTextTab[ ArnError::LoginBad]        = QString(tr("Login error"));
     _errTextTab[ ArnError::RecNotExpected]  = QString(tr("Not expected record type here"));
     _errTextTab[ ArnError::OpNotAllowed]    = QString(tr("Operation denied, no privilege"));
+    _errTextTab[ ArnError::NeedEncrypted]   = QString(tr("Encryption needed"));
+    _errTextTab[ ArnError::MitmDetected]    = QString(tr("Man in the middle attack detected"));
+    _errTextTab[ ArnError::SecurityVerRefused] = QString(tr("Security version not accepted"));
 
     if (Arn::debugSizes) {
         qDebug() << "====== Arn Sizes ======";

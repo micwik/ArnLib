@@ -363,25 +363,26 @@ public:
      */
     void  setEncryptPolicy( const Arn::EncryptPolicy& pol);
 
-    //! Get the client lowest accepted encryption version
-    /*! \return the lowest accepted encryption version.
-     *  \see setEncryptVerMin()
+    //! Get the client lowest accepted security version
+    /*! \return the lowest accepted security version.
+     *  \see setSecurityVerMin()
      */
-    int  encryptVerMin()  const;
+    int  securityVerMin()  const;
 
-    //! Set the client lowest accepted encryption version
-    /*! The used encryption version is negotiated as the highest version supported by
+    //! Set the client lowest accepted security version
+    /*! The used security version is negotiated as the highest version supported by
      *  both client and server. If this version is lower than the lowest accepted version
-     *  of either side, the encryption is refused (loginRequired() with code 5).
-     *  This is only applied when the connection is encrypted, see setEncryptPolicy().
+     *  of either side, the encryption and the login are refused (loginRequired() with
+     *  code 5), also when the connection is not encrypted. A connection not demanding
+     *  login (e.g. server noLoginNets) is not affected, and free paths are still readable.
      *
      *  This must be used before connection is started.
-     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::encryptVerMax.
-     *  \param[in] ver is the lowest accepted encryption version.
-     *  \see Arn::encryptVerMax
+     *  Default is 1 (lowest). The value is limited to the range 1 to Arn::securityVerMax.
+     *  \param[in] ver is the lowest accepted security version.
+     *  \see Arn::securityVerMax
      *  \see isEncrypted()
      */
-    void  setEncryptVerMin( int ver);
+    void  setSecurityVerMin( int ver);
 
     //! Generate a hashed password from clear text password
     /*! \param[in] password is the clear text password.
@@ -454,6 +455,24 @@ public:
      */
     bool  isEncrypted()  const;
 
+    //! Get the negotiated security version
+    /*! Typically used in connected state. The version is negotiated also when the
+     *  connection is not encrypted.
+     *  \return the security version, 1 for legacy servers.
+     *  \see isEncrypted()
+     *  \see setSecurityVerMin()
+     */
+    int  securityVer()  const;
+
+    //! Is the server verified
+    /*! True when logged in with security version 2 over an encrypted connection to a
+     *  server with an own (unique) certificate. The connection is then protected against
+     *  man in the middle attacks.
+     *  \retval true if the server is verified.
+     *  \see ArnServer::setSslCertificate()
+     */
+    bool  isServerVerified()  const;
+
     //! Send chat message to server
     /*! This is used for a chat session between client and server.
      *  \param[in] text is the message.
@@ -524,7 +543,8 @@ signals:
      *             2 = Client deny, server gave bad password (fake server?)
      *             3 = Client deny, server not support login
      *             4 = Client deny, server bad negotiate sequence
-     *             5 = Client deny, encryption policy or encryption version not satisfied
+     *             5 = Client deny, encryption policy or security version not satisfied
+     *             6 = Client deny, man in the middle attack detected (don't retry the password)
      *  \see loginToArn()
      */
     void  loginRequired( int contextCode);

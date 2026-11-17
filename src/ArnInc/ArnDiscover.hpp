@@ -789,7 +789,7 @@ protected:
     bool  hasSetupAdvertise()  const;
     void  setHostIpList( const QStringList& hostIpList);
     void  setEncryptPolicy( Arn::EncryptPolicy pol);
-    void  setEncryptVerMin( int ver);
+    void  setSecurityVerMin( int ver);
 
     ArnDiscoverAdvertise( ArnDiscoverAdvertisePrivate& dd, QObject* parent);
     ArnDiscoverAdvertisePrivate* const  d_ptr;

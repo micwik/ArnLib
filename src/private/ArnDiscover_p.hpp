@@ -107,7 +107,7 @@ private:
     QStringList  _groups;
     QStringList  _hostIpList;
     int  _encryptPolicy;
-    int  _encryptVerMin;
+    int  _securityVerMin;
     Arn::XStringMap  _customProperties;
     bool  _hasSetupAdvertise;
     ArnDiscover::Type  _discoverType;

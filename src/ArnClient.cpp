@@ -571,19 +571,19 @@ void  ArnClient::setEncryptPolicy( const Arn::EncryptPolicy& pol)
 }
 
 
-int  ArnClient::encryptVerMin()  const
+int  ArnClient::securityVerMin()  const
 {
     Q_D(const ArnClient);
 
-    return d->_arnNetSync->encryptVerMin();
+    return d->_arnNetSync->securityVerMin();
 }
 
 
-void  ArnClient::setEncryptVerMin( int ver)
+void  ArnClient::setSecurityVerMin( int ver)
 {
     Q_D(ArnClient);
     if (d->_isClosed) {  // Must not have started connection ...
-        d->_arnNetSync->setEncryptVerMin( ver);
+        d->_arnNetSync->setSecurityVerMin( ver);
     }
 }
 
@@ -639,6 +639,22 @@ bool  ArnClient::isEncrypted()  const
     Q_D(const ArnClient);
 
     return d->_socket->isEncrypted();
+}
+
+
+int  ArnClient::securityVer()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->securityVer();
+}
+
+
+bool  ArnClient::isServerVerified()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->isPeerVerified();
 }
 
 

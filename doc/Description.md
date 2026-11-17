@@ -382,6 +382,131 @@ ClientSyncMode doesn't affect a pipe. Default mode is StdAutoMaster.
 <Br><Br>
 
 
+Encryption and security    {#gen_encrypt}
+=======================
+The connection between ArnClient and ArnServer can be encrypted (TLS) and the server can
+demand login. This chapter describes how encryption, login and the server certificate
+work together.
+<Br><Br>
+
+Encryption policy    {#gen_encryptPolicy}
+-----------------
+Both server and client have an _encryption policy_, see ArnServer::setEncryptPolicy() and
+ArnClient::setEncryptPolicy(). The default is _PreferNo_. The policies of both sides decide:
+
+| Server \ Client | Refuse | PreferNo | PreferYes | MustHave |
+|-----------------|--------|----------|-----------|----------|
+| Refuse          | No     | No       | No        | Fail     |
+| PreferNo        | No     | No       | No        | Yes      |
+| PreferYes       | No     | No       | Yes       | Yes      |
+| MustHave        | Fail   | Yes      | Yes       | Yes      |
+
+_Fail_ means the connection is refused, the client gets ArnClient::loginRequired() with
+code 5. A server with _MustHave_ blocks all commands until the connection is encrypted.
+<Br><Br>
+
+Security version    {#gen_securityVer}
+----------------
+A _security version_ covers both the encryption (when used) and the login:
+* 1 = Legacy, any SSL/TLS protocol and cipher, SHA-1 based login.
+* 2 = TLS 1.2 or later with only forward secrecy ciphers (ECDHE/DHE or TLS 1.3), and a
+  HMAC-SHA256 login bound to the connection (see [man in the middle](#gen_mitm)).
+
+The used version is negotiated as the highest version supported by both sides, also when
+the connection is not encrypted. It decides the login method. Arn::securityVerMax is the
+highest version of the ArnLib build: 2 for Qt >= 5.5, otherwise 1.
+
+The lowest accepted version is set by ArnServer::setSecurityVerMin() and
+ArnClient::setSecurityVerMin(), default is 1. If the used version is lower than the lowest
+accepted version of either side, the encryption and the login are refused, also when the
+connection is not encrypted. The client gets ArnClient::loginRequired() with code 5 and the
+server reports ArnServer::loginResult() with _Refused_ and ArnError::SecurityVerRefused.
+The connection stays without rights, so _freePaths_ are still readable.
+
+Connections from _noLoginNets_ (ArnServer::setNoLoginNets()) don't use login and always
+accept version 1, so they work as with a legacy ArnLib.
+<Br><Br>
+
+Server certificate    {#gen_serverCert}
+------------------
+By default the server uses a built-in certificate that is part of every ArnLib. This protects
+against eavesdropping, but not against a man in the middle, as anyone has the same key.
+To also protect against a man in the middle, give the server an own (unique) certificate.
+
+The certificate and key are created once on the server, e.g. with an EC key:
+~~~
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 36500 \
+  -subj "/CN=ArnServer" -keyout arnserver.key.pem -out arnserver.cert.pem
+~~~
+* `-x509` makes a self signed certificate, no certificate authority is needed.
+* `-nodes` gives a key without passphrase, so the server can start unattended.
+* `-days 36500` gives a validity of about 100 years. The validity is not checked by the
+  clients, but some tools warn about expired certificates.
+* `-subj "/CN=ArnServer"` sets the name, it is only informative.
+
+An RSA key can be used instead, e.g. `-newkey rsa:3072`. ArnServer::loadSslCertificate()
+accepts RSA, EC and DSA keys in PEM format.
+
+Keep the key file secret, it should only be readable by the server application, e.g:
+~~~
+chmod 600 arnserver.key.pem
+~~~
+
+Load the certificate before the server is started:
+~~~{.cpp}
+ArnServer*  arnServer = new ArnServer( ArnServer::Type::NetSync);
+if (!arnServer->loadSslCertificate("arnserver.cert.pem", "arnserver.key.pem"))
+    qWarning() << "Server certificate not loaded";  // Details in ArnM::errorLog()
+arnServer->start();
+~~~
+ArnServer::setSslCertificate() can be used instead when the certificate and key already are
+available as QSslCertificate and QSslKey. ArnServer::hasOwnCertificate() tells if an own
+certificate is used.
+
+The clients need no setting and store nothing. The certificate can be replaced
+without changing the clients.
+<Br><Br>
+
+Man in the middle protection    {#gen_mitm}
+----------------------------
+With security version 2, the login of each side is bound to the server certificate as seen
+by that side. A man in the middle has to use another certificate (it doesn't have the
+server key), so it can't relay the login. Both server and client verify each other the
+same way.
+
+The protection applies when:
+* The server has an own certificate, see [server certificate](#gen_serverCert).
+* The connection uses login (not connections from _noLoginNets_).
+* At least the server or the client uses Arn::EncryptPolicy::MustHave.
+
+With an own certificate every login must use security version 2, also when the connection
+is not encrypted. The encryption policy, _noLoginNets_ and _freePaths_ work as usual.
+
+Limits:
+* _freePaths_ are readable before login, they are not protected.
+* Connections from _noLoginNets_ have no protection.
+* A man in the middle can block the login, the client then sees a normal login failure
+  (code 1), but the server still detects and reports the attack.
+<Br><Br>
+
+Attack detection    {#gen_attackDetect}
+----------------
+At the server, each login attempt is reported by the signal ArnServer::loginResult() with
+ArnServer::LoginResult:
+* _Ok_ = Login ok.
+* _BadPassword_ = Unknown user or wrong password.
+* _Attack_ = Man in the middle detected.
+* _Refused_ = Security version not accepted, or the client did not accept the server.
+
+Detected attacks are also logged by ArnM::errorLog() with ArnError::MitmDetected, and a
+refused security version with ArnError::SecurityVerRefused.
+
+At the client, ArnClient::loginRequired() gives code 6 when a man in the middle is detected
+(the password should not be retried), and ArnClient::isServerVerified() tells if the
+connected server is verified.
+<Br><Br>
+
+
 RPC and SAPI    {#gen_rpc}
 ============
 ArnRpc is the basic functionality of RPC (Remote Procedure Call). ArnSapi implements SAPI

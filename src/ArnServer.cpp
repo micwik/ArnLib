@@ -38,6 +38,9 @@
 #include "ArnSyncLogin.hpp"
 #include "ArnItemNet.hpp"
 #include <QSslSocket>
+#include <QSslCertificate>
+#include <QSslKey>
+#include <QFile>
 #include <QHostInfo>
 #include <QNetworkInterface>
 #include <QHostAddress>
@@ -61,10 +64,13 @@ ArnServerSession::ArnServerSession( QSslSocket* socket, ArnServer* arnServer)
     _arnNetSync = new ArnSync( _socket, false, this);
     _arnNetSync->setSessionHandler( this);
     _arnNetSync->setArnLogin( _arnServer->arnLogin());
-    _arnNetSync->setDemandLogin( _arnServer->isDemandLogin()
-                              && _arnServer->isDemandLoginNet( remoteAddr));
+    bool  isDemandLogin = _arnServer->isDemandLogin() && _arnServer->isDemandLoginNet( remoteAddr);
+    _arnNetSync->setDemandLogin( isDemandLogin);
     _arnNetSync->setEncryptPolicy( _arnServer->encryptPolicy());
-    _arnNetSync->setEncryptVerMin( _arnServer->encryptVerMin());
+    // No login (noLoginNets) works as before, the security version minimum only guards login
+    _arnNetSync->setSecurityVerMin( isDemandLogin ? _arnServer->securityVerMinUsed() : 1);
+    if (_arnServer->hasOwnCertificate())
+        _arnNetSync->setSslCertificate( _arnServer->sslCertificate(), _arnServer->sslPrivateKey());
     // qDebug() << "ArnServerNetSync new session: remoteAddr=" << remoteAddr.toString()
     //          << "isDemandLoginNet=" << _arnServer->isDemandLoginNet( remoteAddr);
     _arnNetSync->start();
@@ -82,6 +88,7 @@ ArnServerSession::ArnServerSession( QSslSocket* socket, ArnServer* arnServer)
     connect( _arnNetSync, SIGNAL(xcomDelete(QString)), this, SLOT(onCommandDelete(QString)));
     connect( _arnNetSync, SIGNAL(infoReceived(int)), this, SIGNAL(infoReceived(int)));
     connect( _arnNetSync, SIGNAL(loginCompleted()), this, SIGNAL(loginCompleted()));
+    connect( _arnNetSync, SIGNAL(loginResult(QString,int)), this, SLOT(doLoginResult(QString,int)));
     connect( _arnNetSync, SIGNAL(messageReceived(int,QByteArray)),
              this, SIGNAL(messageReceived(int,QByteArray)));
     connect( _arnNetEar, SIGNAL(arnTreeDestroyed(QString,bool)),
@@ -126,6 +133,12 @@ void  ArnServerSession::doSyncStateChanged( int state)
         // qDebug() << "ArnServer connected: remVer="
         //          << _arnNetSync->remoteVer(0) << _arnNetSync->remoteVer(1);
     }
+}
+
+
+void  ArnServerSession::doLoginResult( const QString& user, int result)
+{
+    emit loginResult( user, _socket->peerAddress(), result);
 }
 
 
@@ -187,7 +200,7 @@ ArnServerPrivate::ArnServerPrivate( ArnServer::Type serverType)
     _serverType      = serverType;
     _freePathTab    += Arn::fullPath( Arn::pathLocalSys + "Legal/");
     _encryptPol      = Arn::EncryptPolicy::PreferNo;
-    _encryptVerMin   = 1;
+    _securityVerMin   = 1;
 }
 
 
@@ -418,19 +431,100 @@ Arn::EncryptPolicy  ArnServer::encryptPolicy()  const
 }
 
 
-void  ArnServer::setEncryptVerMin( int ver)
+void  ArnServer::setSecurityVerMin( int ver)
 {
     Q_D(ArnServer);
 
-    d->_encryptVerMin = qBound( 1, ver, int(Arn::encryptVerMax));
+    d->_securityVerMin = qBound( 1, ver, int(Arn::securityVerMax));
 }
 
 
-int  ArnServer::encryptVerMin()  const
+int  ArnServer::securityVerMin()  const
 {
     Q_D(const ArnServer);
 
-    return d->_encryptVerMin;
+    return d->_securityVerMin;
+}
+
+
+//// Security version minimum used by login sessions, own certificate demands version 2
+int  ArnServer::securityVerMinUsed()  const
+{
+    Q_D(const ArnServer);
+
+    int  ver = hasOwnCertificate() ? qMax( 2, d->_securityVerMin) : d->_securityVerMin;
+    return qMin( ver, int(Arn::securityVerMax));
+}
+
+
+void  ArnServer::setSslCertificate( const QSslCertificate& cert, const QSslKey& key)
+{
+    Q_D(ArnServer);
+
+    d->_sslCert = cert;
+    d->_sslKey  = key;
+}
+
+
+bool  ArnServer::loadSslCertificate( const QString& certFile, const QString& keyFile)
+{
+    QFile  file( certFile);
+    if (!file.open( QIODevice::ReadOnly)) {
+        ArnM::errorLog( QString(tr("Can't open SSL certificate file: ")) + certFile, ArnError::NotFound);
+        return false;
+    }
+    QSslCertificate  cert( file.readAll(), QSsl::Pem);
+    file.close();
+    if (cert.isNull()) {
+        ArnM::errorLog( QString(tr("Not valid SSL certificate file: ")) + certFile, ArnError::Undef);
+        return false;
+    }
+
+    file.setFileName( keyFile);
+    if (!file.open( QIODevice::ReadOnly)) {
+        ArnM::errorLog( QString(tr("Can't open SSL key file: ")) + keyFile, ArnError::NotFound);
+        return false;
+    }
+    QByteArray  keyData = file.readAll();
+    file.close();
+    QSslKey  key( keyData, QSsl::Rsa, QSsl::Pem);
+#if QT_VERSION >= 0x050000
+    if (key.isNull())
+        key = QSslKey( keyData, QSsl::Ec, QSsl::Pem);
+#endif
+    if (key.isNull())
+        key = QSslKey( keyData, QSsl::Dsa, QSsl::Pem);
+    if (key.isNull()) {
+        ArnM::errorLog( QString(tr("Not valid SSL key file: ")) + keyFile, ArnError::Undef);
+        return false;
+    }
+
+    setSslCertificate( cert, key);
+    return true;
+}
+
+
+bool  ArnServer::hasOwnCertificate()  const
+{
+    Q_D(const ArnServer);
+
+    return !d->_sslCert.isNull() && !d->_sslKey.isNull();
+}
+
+
+QSslCertificate  ArnServer::sslCertificate()  const
+{
+    Q_D(const ArnServer);
+
+    return d->_sslCert;
+}
+
+
+QSslKey  ArnServer::sslPrivateKey()  const
+{
+    Q_D(const ArnServer);
+
+    return d->_sslKey;
 }
 
 
@@ -499,7 +593,9 @@ void  ArnServer::tcpConnection()
 
     switch (d->_serverType) {
     case Type::NetSync:
-        d->_newSession = new ArnServerSession( socket, this);        
+        d->_newSession = new ArnServerSession( socket, this);
+        connect( d->_newSession, SIGNAL(loginResult(QString,QHostAddress,int)),
+                 this, SIGNAL(loginResult(QString,QHostAddress,int)));
         emit newSession();
         d->_newSession = arnNullptr;
         break;

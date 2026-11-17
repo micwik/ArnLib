@@ -52,6 +52,8 @@ public:
     const AccessSlot*  findAccess( const QString& userName);
 
     static QByteArray  pwHashXchg( uint saltA, uint saltB, const QString& password);
+    static QByteArray  pwHashXchg2( const QByteArray& label, uint saltA, uint saltB,
+                                    const QString& password, const QByteArray& fp = QByteArray());
     static QString  passwordHash( const QString& password);
     static bool  isPwHash( const QString& password);
 

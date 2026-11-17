@@ -814,7 +814,7 @@ ArnDiscoverAdvertisePrivate::ArnDiscoverAdvertisePrivate()
 {
     _hasSetupAdvertise = false;
     _encryptPolicy     = -1;  // Mark as undefined
-    _encryptVerMin     = 1;
+    _securityVerMin     = 1;
     _arnZCReg          = new ArnZeroConfRegister;
 }
 
@@ -877,8 +877,8 @@ void  ArnDiscoverAdvertise::advertiseService( ArnDiscover::Type discoverType, co
     }
     if (d->_encryptPolicy >= 0) {
         xsm.add("encryptPolicy", Arn::EncryptPolicy::fromInt( d->_encryptPolicy).toString());
-        xsm.addNum("encryptVerMin", d->_encryptVerMin);
-        xsm.addNum("encryptVerMax", int(Arn::encryptVerMax));
+        xsm.addNum("securityVerMin", d->_securityVerMin);
+        xsm.addNum("securityVerMax", int(Arn::securityVerMax));
     }
     xsm += d->_customProperties;
 
@@ -968,11 +968,11 @@ void  ArnDiscoverAdvertise::setEncryptPolicy( Arn::EncryptPolicy pol)
 }
 
 
-void  ArnDiscoverAdvertise::setEncryptVerMin( int ver)
+void  ArnDiscoverAdvertise::setSecurityVerMin( int ver)
 {
     Q_D(ArnDiscoverAdvertise);
 
-    d->_encryptVerMin = qBound( 1, ver, int(Arn::encryptVerMax));
+    d->_securityVerMin = qBound( 1, ver, int(Arn::securityVerMax));
 }
 
 

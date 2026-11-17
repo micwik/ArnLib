@@ -66,6 +66,8 @@ public:
         RecNotExpected,
         OpNotAllowed,
         NeedEncrypted,
+        MitmDetected,
+        SecurityVerRefused,
         Err_N   // Last (number of error codes)
     };
     MQ_DECLARE_ENUMTXT( ArnError)
