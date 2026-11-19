@@ -777,11 +777,12 @@ int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, uint sal
     if (xsm.indexOf("passCh") >= 0) {  // Remote use security version 2 login
 #if QT_VERSION >= 0x050500
         QByteArray  dir = _isClientSide ? "S" : "C";
-        if (pass != ArnSyncLogin::pwHashXchg2( dir, saltPeer, saltOwn, pwHash))
+        if (!ArnSyncLogin::isEqualProof( pass, ArnSyncLogin::pwHashXchg2( dir, saltPeer, saltOwn, pwHash)))
             return ArnServer::LoginResult::BadPassword;
 
         QByteArray  fp = xsm.value("fp");
-        if (xsm.value("passCh") != ArnSyncLogin::pwHashXchg2( dir + "B", saltPeer, saltOwn, pwHash, fp))
+        if (!ArnSyncLogin::isEqualProof( xsm.value("passCh"),
+                                         ArnSyncLogin::pwHashXchg2( dir + "B", saltPeer, saltOwn, pwHash, fp)))
             return ArnServer::LoginResult::Attack;  // Fingerprint changed on the way
         if (fp != certFingerprint())
             return ArnServer::LoginResult::Attack;  // Not the same connection
@@ -794,7 +795,7 @@ int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, uint sal
     }
 
     //// Legacy login proof
-    if (pass != ArnSyncLogin::pwHashXchg( saltPeer, saltOwn, pwHash))
+    if (!ArnSyncLogin::isEqualProof( pass, ArnSyncLogin::pwHashXchg( saltPeer, saltOwn, pwHash)))
         return ArnServer::LoginResult::BadPassword;
     if (_useSecurityVer >= 2)
         return ArnServer::LoginResult::Attack;  // Negotiated version changed on the way
@@ -984,6 +985,15 @@ void  ArnSync::doLoginSeq0End()
     //// Server side
     _loginDelayTimer.stop();
 
+    if (!_loginAddrKey.isEmpty()) {  // Login delay per client address
+        int  waitMs = _arnLogin->loginWaitMs( _loginAddrKey);
+        if (waitMs > 0) {  // Slot taken by another session from same address
+            _loginDelayTimer.start( waitMs);
+            return;
+        }
+        _arnLogin->takeLoginSlot( _loginAddrKey);
+    }
+
     _loginSalt2 = Arn::rand();
     XStringMap  xsm;
     xsm.add("demand", QByteArray::number( _isDemandLogin));
@@ -1009,12 +1019,19 @@ uint  ArnSync::doCommandLogin()
 
         //// Server side
         _loginSalt1 = _commandMap.value("salt1").toUInt();
-        if (_loginNextSeq == 0) {  // First login try
-            doLoginSeq0End();  // Continue imediately
-        }
-        else {  // Login retry
+        // Failed logins from same client address delay further logins, also in other sessions.
+        // Not used when login is not demanded (noLoginNets)
+        _loginAddrKey = (_arnLogin && _isDemandLogin)
+                      ? ArnSyncLogin::addrKey( _socket->peerAddress()) : QString();
+        int  waitMs = _loginAddrKey.isEmpty() ? 0 : _arnLogin->loginWaitMs( _loginAddrKey);
+        if (_loginNextSeq != 0)  // Login retry
+            waitMs = qMax( waitMs, 2000);
+        if (waitMs > 0) {
             _loginNextSeq = -1;  // Temporary invalid seq while loginDelay
-            _loginDelayTimer.start(2000);  // Delayed doLoginSeq0End()
+            _loginDelayTimer.start( waitMs);  // Delayed doLoginSeq0End()
+        }
+        else {  // First login try without earlier failures
+            doLoginSeq0End();  // Continue imediately
         }
         break;
     }
@@ -1061,6 +1078,7 @@ uint  ArnSync::doCommandLogin()
         if (_loginOwnResult == ArnServer::LoginResult::Attack) {
             stat = 2;  // Client knows password, but not same connection
             logAttack( _commandMap.value("fp"));
+            if (!_loginAddrKey.isEmpty())  _arnLogin->loginFailed( _loginAddrKey);
             emit loginResult( _loginUserName, ArnServer::LoginResult::Attack);
         }
         else if (!isSecurityVerOk()) {  // Login not accepted with this security version
@@ -1079,6 +1097,7 @@ uint  ArnSync::doCommandLogin()
             stat   = 1;
         }
         else {
+            if (!_loginAddrKey.isEmpty())  _arnLogin->loginFailed( _loginAddrKey);
             emit loginResult( _loginUserName, ArnServer::LoginResult::BadPassword);
         }
 
@@ -1146,6 +1165,7 @@ uint  ArnSync::doCommandLogin()
         bool  isOwnOk = _loginOwnResult == ArnServer::LoginResult::Ok;
         bool  isOk    = (stat == 1) && isOwnOk;  // Both sides must verify ok (all versions)
         if (isOk) {
+            if (!_loginAddrKey.isEmpty())  _arnLogin->loginOk( _loginAddrKey);
             emit loginResult( _loginUserName, ArnServer::LoginResult::Ok);
             emit loginCompleted();
             setState( State::Normal);

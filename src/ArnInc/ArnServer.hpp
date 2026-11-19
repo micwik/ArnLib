@@ -332,6 +332,9 @@ signals:
 
     //! Signal emitted for each client login attempt
     /*! Can be used for logging, detecting password guessing and man in the middle attacks.
+     *
+     *  Failed logins (BadPassword or Attack) delay further logins from the same client
+     *  address, also in new connections, see \ref gen_loginDelay "Login delay".
      *  \param[in] user is the user name given by the client.
      *  \param[in] addr is the address of the client.
      *  \param[in] result is the result of the login, see ArnServer::LoginResult.

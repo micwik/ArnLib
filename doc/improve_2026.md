@@ -21,7 +21,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated security version, MITM protection with own server certificate)
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
-- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (problem 1 fixed)
+- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (problems 1 and 2 fixed)
 - [ ] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600)
 - [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
 - [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
@@ -166,10 +166,23 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.cpp:889-903](../src/ArnSync.cpp#L889), [:797-803](../src/ArnSync.cpp#L797), [src/ArnSyncLogin.cpp:63-83](../src/ArnSyncLogin.cpp#L63)
 **Problems:**
 1. Seq 4 on the server: `stat` comes from the client. After a failed password check the server still goes to `State::Normal` and emits `loginCompleted()`. Privileges stay `None`, but application code listening to `loginCompleted` is fooled. Fix: remember the server-side result from seq 2, and only complete when it was OK. – fixed (`ArnSync.cpp` seq 4, all versions)
-2. No lockout or back-off growth. Retries wait only 2 s, and a new connection resets that.
+2. No lockout or back-off growth. Retries wait only 2 s, and a new connection resets that. – fixed (per client address delay, see below)
 3. Passwords are stored as unsalted SHA-1, and that hash works like the password itself (pass-the-hash). Salts are 32 bits, and offline brute force is easy on unencrypted links.
 
 **Fix:** (1) is a small safe change. For (2), add a failed-attempt counter per session and per IP with growing delay. For (3), a protocol upgrade (e.g. a PBKDF2 or HMAC-based challenge, 64-bit salts) selected by `ARNSYNCVER` ≥ 6, keeping the legacy path.
+
+**Done for (2):** login delay per client address, in `ArnSyncLogin` (shared by all sessions of a server) and used at server seq 0. Only the server changes, so legacy clients just wait longer for seq 1, and their `ver` keep-alive is answered meanwhile.
+- The key is the IPv4 address (also IPv4-mapped), or the IPv6 /64 network.
+- No earlier failure: login starts at once (no slowdown at a reconnect burst).
+- After a failure (BadPassword or Attack): one login start per 2 s from the address, shared by all its sessions, so new or parallel connections don't avoid it. The in-session retry keeps its 2 s minimum.
+- After 10 failures the step doubles for each further failure (4, 8, 16, 32 s), capped at 60 s.
+- Forgotten after 15 min without a failure, or at a successful login. Refused is not counted. `noLoginNets` connections are never delayed.
+- The table holds at most 4096 addresses; when full, forgotten and then the oldest entries are removed.
+- Effect from one address: at most about 1 guess per minute (1 440 per day). A 10⁶ dictionary takes about 2 years instead of hours. Many addresses multiply the rate.
+
+**Also done:** login proofs are compared in constant time (`ArnSyncLogin::isEqualProof()`).
+
+**Still open (3):** offline guessing from a captured proof and pass-the-hash. Options: PBKDF2 key stretching in security version 2, or SCRAM.
 
 ### H5 – Unbounded receive buffer
 **Where:** [src/ArnSync.cpp:600-617](../src/ArnSync.cpp#L600)

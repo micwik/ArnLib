@@ -287,6 +287,7 @@ private:
     QString  _loginUserName;
     QString  _loginPwHash;
     QTimer  _loginDelayTimer;
+    QString  _loginAddrKey;  // Key for the login delay per client address, empty = no delay
     int  _loginOwnResult;  // Result of own verification of remote login proof (ArnServer::LoginResult)
     bool  _isPeerVerified;
     QSslCertificate  _localCert;  // Own server certificate, null for built-in

@@ -34,6 +34,10 @@
 
 #include "ArnInc/Arn.hpp"
 #include <QMap>
+#include <QHash>
+#include <QElapsedTimer>
+
+class QHostAddress;
 
 
 //! \cond ADV
@@ -56,9 +60,36 @@ public:
                                     const QString& password, const QByteArray& fp = QByteArray());
     static QString  passwordHash( const QString& password);
     static bool  isPwHash( const QString& password);
+    static bool  isEqualProof( const QByteArray& a, const QByteArray& b);
+
+    //// Login delay per client address (server side), shared by all sessions
+    static QString  addrKey( const QHostAddress& addr);
+    int  loginWaitMs( const QString& key);
+    void  takeLoginSlot( const QString& key);
+    void  loginFailed( const QString& key);
+    void  loginOk( const QString& key);
+    void  setLoginDelayTiming( int stepMs, int maxMs, int forgetMs, int failsBeforeGrow);
 
 private:
+    struct FailSlot {
+        int  fails;
+        qint64  lastFail;
+        qint64  nextSlot;
+        FailSlot() : fails(0), lastFail(0), nextSlot(0)  {}
+    };
+
+    qint64  now();
+    int  stepMs( int fails)  const;
+    FailSlot*  findFailSlot( const QString& key);
+    void  purgeFailTab();
+
     QMap<QString,AccessSlot>  _accessTab;
+    QHash<QString,FailSlot>  _failTab;
+    QElapsedTimer  _clock;
+    int  _delayStepMs;
+    int  _delayMaxMs;
+    int  _delayForgetMs;
+    int  _delayFailsBeforeGrow;
 };
 //! \endcond
 

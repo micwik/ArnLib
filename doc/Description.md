@@ -506,6 +506,25 @@ At the client, ArnClient::loginRequired() gives code 6 when a man in the middle 
 connected server is verified.
 <Br><Br>
 
+Login delay    {#gen_loginDelay}
+-----------
+To slow down password guessing, the server delays logins from a client address that has
+failed to login (_BadPassword_ or _Attack_). The delay is common for all connections
+from the same address, so a new or a parallel connection doesn't avoid it.
+An IPv4 address is used as it is, an IPv6 address is grouped by its /64 network.
+
+* A login from an address without failures starts at once.
+* After a failure, a new login from the address can start 2 s after the previous one.
+* After 10 failures, the delay is doubled for each further failure (4, 8, 16, 32 s) up
+  to 60 s.
+* The failures are forgotten after 15 minutes without a failure, or at a successful
+  login from the address.
+
+The delay is made by the server before it answers the login start, so all clients
+(also legacy) are just waiting a bit longer. Connections from _noLoginNets_ are never
+delayed.
+<Br><Br>
+
 
 RPC and SAPI    {#gen_rpc}
 ============
