@@ -1306,6 +1306,7 @@ uint  ArnSync::doCommandSync()
 
     bool  isCreateAllow = _allow.is( _allow.Create);
     Arn::LinkFlags  createFlag = Arn::LinkFlags::flagIf( isCreateAllow, Arn::LinkFlags::CreateAllowed);
+    createFlag.set( Arn::LinkFlags::SilentError);  // Don't log remote missing paths
     ArnItemNet*  itemNet = new ArnItemNet( _sessionHandler);
     if (!itemNet->openWithFlags( path, createFlag)) {
         delete itemNet;
@@ -1541,9 +1542,10 @@ uint  ArnSync::doCommandSet()
 
     bool  isCreateAllow = _allow.is( _allow.Create);
     Arn::LinkFlags  createFlag = Arn::LinkFlags::flagIf( isCreateAllow, Arn::LinkFlags::CreateAllowed);
+    createFlag.set( Arn::LinkFlags::SilentError);  // Don't log remote missing paths
     ArnItemNet  item( _sessionHandler);
     if (!item.openWithFlags( path, createFlag)) {
-        return createFlag ? ArnError::CreateError : ArnError::OpNotAllowed;
+        return isCreateAllow ? ArnError::CreateError : ArnError::OpNotAllowed;
     }
 
     if (!item.isFolder()) {
@@ -1566,8 +1568,10 @@ uint  ArnSync::doCommandGet()
     _replyMap.add(ARNRECNAME, "Rget").add("path", path);
 
     bool  isCreateAllow = _allow.is( _allow.Create);
-    ArnItem  item;
-    if (!item.open( path)) {
+    Arn::LinkFlags  createFlag = Arn::LinkFlags::flagIf( isCreateAllow, Arn::LinkFlags::CreateAllowed);
+    createFlag.set( Arn::LinkFlags::SilentError);  // Don't log remote missing paths
+    ArnItemNet  item( _sessionHandler);
+    if (!item.openWithFlags( path, createFlag)) {  // Only create with Create privilege
         return isCreateAllow ? ArnError::CreateError : ArnError::OpNotAllowed;
     }
 

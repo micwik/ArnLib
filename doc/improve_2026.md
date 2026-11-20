@@ -23,7 +23,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
 - [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
 - [x] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600) – fixed
-- [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
+- [x] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188) – fixed
 - [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
 
 ### Medium
@@ -211,6 +211,12 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.cpp:1188-1210](../src/ArnSync.cpp#L1188), [src/ArnBasicItem.cpp:147-150](../src/ArnBasicItem.cpp#L147), also [src/ArnSync.cpp:1175](../src/ArnSync.cpp#L1175)
 **Problem:** `ArnItem::open()` always uses `CreateAllowed`, so clients with only Read rights, or unauthenticated free-path readers (`/Local/Sys/Legal/...`), can create unlimited new objects. At :1175 `return createFlag ? ...` tests the flags object, but it should test `isCreateAllow`.
 **Fix:** `item.openWithFlags(path, createFlag)` in `doCommandGet`, and `isCreateAllow ?` at :1175.
+
+**Done:**
+- `doCommandGet()` creates a missing path only with the Create privilege, same rule as `sync` and `set`. Clients with Create (e.g. `Allow::All`) still create on `get` as before.
+- A client without Create still gets `Rget` with empty data for a missing path (the `Rget` reply is set before the open, so no `err` record), i.e. the same reply as legacy, only the object is no longer created.
+- `doCommandSet()` tests `isCreateAllow` instead of the flags object.
+- `get`, `set` and `sync` open with `SilentError`, so a remote client (also not logged in, on free paths) can't fill the server log with *NotFound* errors. The client still gets the error code.
 
 ### H7 – Signed `char` export-code detection
 **Where:** [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522) (import), [:673](../src/ArnBasicItem.cpp#L673) (export)
