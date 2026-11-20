@@ -22,7 +22,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
 - [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
-- [ ] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600)
+- [x] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600) – fixed
 - [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
 - [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
 
@@ -199,6 +199,13 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.cpp:600-617](../src/ArnSync.cpp#L600)
 **Problem:** Data is appended to `_dataRemain` until a `\n` arrives, with no limit.
 **Fix:** if `_dataRemain.size()` is over a limit (e.g. 16–64 MB, configurable), log an error and `abort()` the socket.
+
+**Done:**
+- Two-stage limit in `ArnSync::socketInput()`: 1 MB (`Arn::receiveLineMaxPreLogin`) until the session is in Normal state, then 64 MB by default (`ArnServer::setReceiveLineMax()`, `ArnClient::setReceiveLineMax()`, bounded 1 MB–1 GB). No-login sessions are Normal from connect and get the large limit at once.
+- Both complete and partial lines are checked. Exceeding the limit logs `ArnError::RecTooLong` (new code, appended last) and aborts the socket.
+- The `\n` search continues from the already scanned position, so a large value arriving in small chunks is no longer scanned again from the start for each read (was quadratic).
+- The client clears a leftover partial line at reconnect; it was prefixed to the first line of the new connection.
+- No wire change, legacy peers sending lines below the limits are not affected.
 
 ### H6 – `get` creates objects
 **Where:** [src/ArnSync.cpp:1188-1210](../src/ArnSync.cpp#L1188), [src/ArnBasicItem.cpp:147-150](../src/ArnBasicItem.cpp#L147), also [src/ArnSync.cpp:1175](../src/ArnSync.cpp#L1175)

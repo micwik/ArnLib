@@ -68,6 +68,7 @@ public:
         NeedEncrypted,
         MitmDetected,
         SecurityVerRefused,
+        RecTooLong,
         Err_N   // Last (number of error codes)
     };
     MQ_DECLARE_ENUMTXT( ArnError)

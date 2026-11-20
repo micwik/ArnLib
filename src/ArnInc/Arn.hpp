@@ -81,6 +81,22 @@ namespace Arn {
     //! Highest key stretching rounds accepted by a client
     const int  loginKeyRoundsMax = 1000000;
 
+    //! Highest received line size before login (1 MB)
+    /*! Used until the session is in normal state, i.e. logged in or no login needed.
+     *  \see ArnServer::setReceiveLineMax()
+     *  \see ArnClient::setReceiveLineMax()
+     */
+    const int  receiveLineMaxPreLogin = 1 << 20;
+
+    //! Default highest received line size after login (64 MB)
+    /*! \see ArnServer::setReceiveLineMax()
+     *  \see ArnClient::setReceiveLineMax()
+     */
+    const int  receiveLineMaxDefault = 64 << 20;
+
+    //! Upper bound for the highest received line size (1 GB)
+    const int  receiveLineMaxLimit = 1 << 30;
+
     extern const QString  pathLocal;
     extern const QString  pathLocalSys;
     extern const QString  pathDiscover;

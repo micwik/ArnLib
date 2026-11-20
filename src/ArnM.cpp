@@ -183,6 +183,7 @@ ArnM::ArnM()
     _errTextTab[ ArnError::NeedEncrypted]   = QString(tr("Encryption needed"));
     _errTextTab[ ArnError::MitmDetected]    = QString(tr("Man in the middle attack detected"));
     _errTextTab[ ArnError::SecurityVerRefused] = QString(tr("Security version not accepted"));
+    _errTextTab[ ArnError::RecTooLong]      = QString(tr("Received line too long"));
 
     if (Arn::debugSizes) {
         qDebug() << "====== Arn Sizes ======";

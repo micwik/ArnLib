@@ -145,6 +145,8 @@ public:
     void  setSecurityVerMin( int ver);
     int  loginKeyRoundsMin()  const;
     void  setLoginKeyRoundsMin( int rounds);
+    int  receiveLineMax()  const;
+    void  setReceiveLineMax( int size);
     int  securityVer()  const;
     bool  isPeerVerified()  const;
     void  setSessionHandler( void* sessionHandler);
@@ -191,6 +193,8 @@ private:
     void  doInfoInternal( int infoType, const QByteArray& data = QByteArray());
     void  startLogin();
     void  startNormalSync();
+    int  receiveLineLimit()  const;
+    void  receiveLineTooLong( int size);
     void  setupItemNet( ArnItemNet* itemNet, uint netId);
     void  itemValueUpdater( const ArnLinkHandle& handleData, const QByteArray* valueData,
                             ArnItemNet* itemNet);
@@ -254,6 +258,8 @@ private:
 
     QByteArray  _dataReadBuf;
     QByteArray  _dataRemain;
+    int  _dataScanPos;     // Position in _dataRemain already scanned for \n
+    int  _receiveLineMax;  // Highest received line size after login
     Arn::XStringMap  _commandMap;
     Arn::XStringMap  _replyMap;
     Arn::XStringMap  _syncMap;

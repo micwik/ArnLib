@@ -85,6 +85,7 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _loginKeyV2Rounds  = 0;
     _loginKeyRounds    = Arn::loginKeyRoundsDefault;
     _loginKeyRoundsMin = Arn::loginKeyRoundsDefault;
+    _receiveLineMax    = Arn::receiveLineMaxDefault;
     _isPeerVerified   = false;
     _trafficIn        = 0;
     _trafficOut       = 0;
@@ -99,6 +100,7 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _remoteAllow      = Arn::Allow::None;
     _freePathTab     += Arn::fullPath( Arn::pathLocalSys + "Legal/");
     _dataRemain.clear();
+    _dataScanPos = 0;
 }
 
 
@@ -500,6 +502,18 @@ void  ArnSync::setLoginKeyRoundsMin( int rounds)
 }
 
 
+int  ArnSync::receiveLineMax()  const
+{
+    return _receiveLineMax;
+}
+
+
+void  ArnSync::setReceiveLineMax( int size)
+{
+    _receiveLineMax = qBound( Arn::receiveLineMaxPreLogin, size, Arn::receiveLineMaxLimit);
+}
+
+
 int  ArnSync::securityVer()  const
 {
     return _useSecurityVer;
@@ -843,7 +857,12 @@ void  ArnSync::socketInput()
 
     QByteArray  xString;
     int pos;
-    while ((pos = _dataRemain.indexOf("\n")) >= 0) {
+    while ((pos = _dataRemain.indexOf('\n', _dataScanPos)) >= 0) {
+        _dataScanPos = 0;
+        if (pos > receiveLineLimit()) {
+            receiveLineTooLong( pos);
+            return;
+        }
         // Set xString to string before \n
         xString.resize(0);
         xString.append( _dataRemain.constData(), pos);
@@ -862,6 +881,26 @@ void  ArnSync::socketInput()
             // cout << "REPLY: |" << _replyMap.toXString() << "|" << endl;
         }
     }
+    _dataScanPos = _dataRemain.size();  // No \n in remain, next search starts after it
+    if (_dataScanPos > receiveLineLimit())
+        receiveLineTooLong( _dataScanPos);
+}
+
+
+int  ArnSync::receiveLineLimit()  const
+{
+    return (_state == State::Normal) ? _receiveLineMax : Arn::receiveLineMaxPreLogin;
+}
+
+
+void  ArnSync::receiveLineTooLong( int size)
+{
+    ArnM::errorLog( QString(tr("size=%1 limit=%2 addr=%3"))
+                    .arg( size).arg( receiveLineLimit()).arg( _socket->peerAddress().toString()),
+                    ArnError::RecTooLong, _sessionHandler);
+    _dataRemain.clear();
+    _dataScanPos = 0;
+    _socket->abort();
 }
 
 
@@ -1779,6 +1818,8 @@ void  ArnSync::connected()
     _useSecurityVer       = 1;
     _needEncrypted    = false;
     _isPeerVerified   = false;
+    _dataRemain.clear();  // No leftover partial line from the previous connection
+    _dataScanPos      = 0;
 
     setState( State::Version);
     XStringMap  xsm;

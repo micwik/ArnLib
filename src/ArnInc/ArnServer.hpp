@@ -265,6 +265,27 @@ public:
      */
     int  loginKeyRounds()  const;
 
+    //! Set the highest received line size after login
+    /*! Each received record (line) is limited in size, to stop a peer from filling the
+     *  memory. This limit applies when the session is in normal state, i.e. after login
+     *  or at once when no login is needed. Before that a fixed limit of
+     *  Arn::receiveLineMaxPreLogin (1 MB) is used.
+     *  When a limit is exceeded, the error is logged (ArnError::RecTooLong) and the
+     *  connection is closed. Only new sessions get a changed value.
+     *
+     *  Default is Arn::receiveLineMaxDefault (64 MB). The value is limited to the range
+     *  Arn::receiveLineMaxPreLogin to Arn::receiveLineMaxLimit (1 GB).
+     *  \param[in] size is the highest received line size in bytes.
+     *  \see ArnClient::setReceiveLineMax()
+     */
+    void  setReceiveLineMax( int size);
+
+    //! Get the highest received line size after login
+    /*! \return the highest received line size in bytes.
+     *  \see setReceiveLineMax()
+     */
+    int  receiveLineMax()  const;
+
     //! Set an own (unique) server certificate instead of the built-in certificate
     /*! An own certificate makes security version 2 protect against man in the middle
      *  attacks: the login of each client is bound to the certificate, so a man in the

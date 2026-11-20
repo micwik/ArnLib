@@ -74,6 +74,7 @@ private:
     bool  _isDemandLogin;
     Arn::EncryptPolicy  _encryptPol;
     int  _securityVerMin;
+    int  _receiveLineMax;
     QSslCertificate  _sslCert;  // Own server certificate, null for built-in
     QSslKey  _sslKey;
 };

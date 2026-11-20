@@ -405,6 +405,27 @@ public:
      */
     void  setLoginKeyRoundsMin( int rounds);
 
+    //! Set the highest received line size after login
+    /*! Each received record (line) is limited in size, to stop a server from filling the
+     *  memory. This limit applies when the client is in normal state, i.e. after login
+     *  or at once when no login is needed. Before that a fixed limit of
+     *  Arn::receiveLineMaxPreLogin (1 MB) is used.
+     *  When a limit is exceeded, the error is logged (ArnError::RecTooLong) and the
+     *  connection is closed.
+     *
+     *  Default is Arn::receiveLineMaxDefault (64 MB). The value is limited to the range
+     *  Arn::receiveLineMaxPreLogin to Arn::receiveLineMaxLimit (1 GB).
+     *  \param[in] size is the highest received line size in bytes.
+     *  \see ArnServer::setReceiveLineMax()
+     */
+    void  setReceiveLineMax( int size);
+
+    //! Get the highest received line size after login
+    /*! \return the highest received line size in bytes.
+     *  \see setReceiveLineMax()
+     */
+    int  receiveLineMax()  const;
+
     //! Generate a hashed password from clear text password
     /*! \param[in] password is the clear text password.
      *  \return the hashed password, e.g "{A5ha62Aug}"

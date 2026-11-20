@@ -604,6 +604,22 @@ void  ArnClient::setLoginKeyRoundsMin( int rounds)
 }
 
 
+int  ArnClient::receiveLineMax()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->receiveLineMax();
+}
+
+
+void  ArnClient::setReceiveLineMax( int size)
+{
+    Q_D(ArnClient);
+
+    d->_arnNetSync->setReceiveLineMax( size);
+}
+
+
 QString  ArnClient::passwordHash( const QString& password)
 {
     return ArnSyncLogin::passwordHash( password);
