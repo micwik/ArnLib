@@ -143,6 +143,8 @@ public:
     void  setEncryptPolicy( const Arn::EncryptPolicy& pol);
     int  securityVerMin()  const;
     void  setSecurityVerMin( int ver);
+    int  loginKeyRoundsMin()  const;
+    void  setLoginKeyRoundsMin( int rounds);
     int  securityVer()  const;
     bool  isPeerVerified()  const;
     void  setSessionHandler( void* sessionHandler);
@@ -220,8 +222,11 @@ private:
     bool  applySecurityVer();
     bool  checkEncryptedSession()  const;
     QByteArray  certFingerprint()  const;
-    void  addProofSet( Arn::XStringMap& xsm, const QString& pwHash, uint saltOwn, uint saltPeer)  const;
-    int  verifyPeer( const Arn::XStringMap& xsm, const QString& pwHash, uint saltPeer, uint saltOwn)  const;
+    void  addProofSet( Arn::XStringMap& xsm, const QString& pwHash, const QByteArray& keyV2,
+                       uint saltOwn, uint saltPeer)  const;
+    int  verifyPeer( const Arn::XStringMap& xsm, const QString& pwHash, const QByteArray& keyV2,
+                     uint saltPeer, uint saltOwn)  const;
+    void  ensureLoginKeyV2();
     void  logAttack( const QByteArray& fpRemote);
 
     void  doCommands();
@@ -286,6 +291,10 @@ private:
     quint64  _trafficOut;
     QString  _loginUserName;
     QString  _loginPwHash;
+    QByteArray  _loginKeyV2;  // Client security version 2 login key, empty = not computed
+    int  _loginKeyV2Rounds;   // Key stretching rounds of _loginKeyV2
+    int  _loginKeyRounds;     // Key stretching rounds of this login (sent by server)
+    int  _loginKeyRoundsMin;  // Client lowest accepted key stretching rounds
     QTimer  _loginDelayTimer;
     QString  _loginAddrKey;  // Key for the login delay per client address, empty = no delay
     int  _loginOwnResult;  // Result of own verification of remote login proof (ArnServer::LoginResult)

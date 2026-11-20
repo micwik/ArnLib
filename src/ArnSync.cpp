@@ -82,6 +82,9 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _loginSalt1       = 0;
     _loginSalt2       = 0;
     _loginOwnResult   = ArnServer::LoginResult::BadPassword;
+    _loginKeyV2Rounds  = 0;
+    _loginKeyRounds    = Arn::loginKeyRoundsDefault;
+    _loginKeyRoundsMin = Arn::loginKeyRoundsDefault;
     _isPeerVerified   = false;
     _trafficIn        = 0;
     _trafficOut       = 0;
@@ -485,6 +488,18 @@ void  ArnSync::setSecurityVerMin( int ver)
 }
 
 
+int  ArnSync::loginKeyRoundsMin()  const
+{
+    return _loginKeyRoundsMin;
+}
+
+
+void  ArnSync::setLoginKeyRoundsMin( int rounds)
+{
+    _loginKeyRoundsMin = qBound( 1, rounds, Arn::loginKeyRoundsMax);
+}
+
+
 int  ArnSync::securityVer()  const
 {
     return _useSecurityVer;
@@ -752,13 +767,14 @@ QByteArray  ArnSync::certFingerprint()  const
 
 
 //// Add own login proof. Security version 2 binds the proof to the connection (certificate)
-void  ArnSync::addProofSet( XStringMap& xsm, const QString& pwHash, uint saltOwn, uint saltPeer)  const
+void  ArnSync::addProofSet( XStringMap& xsm, const QString& pwHash, const QByteArray& keyV2,
+                            uint saltOwn, uint saltPeer)  const
 {
     if (_useSecurityVer >= 2) {
         QByteArray  dir = _isClientSide ? "C" : "S";
         QByteArray  fp  = certFingerprint();
-        xsm.add("pass",   ArnSyncLogin::pwHashXchg2( dir, saltOwn, saltPeer, pwHash));
-        xsm.add("passCh", ArnSyncLogin::pwHashXchg2( dir + "B", saltOwn, saltPeer, pwHash, fp));
+        xsm.add("pass",   ArnSyncLogin::pwHashXchg2( dir, saltOwn, saltPeer, keyV2));
+        xsm.add("passCh", ArnSyncLogin::pwHashXchg2( dir + "B", saltOwn, saltPeer, keyV2, fp));
         xsm.add("fp", fp);
     }
     else {  // Legacy
@@ -769,7 +785,8 @@ void  ArnSync::addProofSet( XStringMap& xsm, const QString& pwHash, uint saltOwn
 
 //// Verify remote login proof, same logic for both sides. Returns ArnServer::LoginResult
 //// Attack: Remote knows password, but the connection or negotiation differs (man in the middle)
-int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, uint saltPeer, uint saltOwn)  const
+int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, const QByteArray& keyV2,
+                         uint saltPeer, uint saltOwn)  const
 {
     QByteArray  pass = xsm.value("pass");
     if (pass.isEmpty())  return ArnServer::LoginResult::BadPassword;
@@ -777,12 +794,12 @@ int  ArnSync::verifyPeer( const XStringMap& xsm, const QString& pwHash, uint sal
     if (xsm.indexOf("passCh") >= 0) {  // Remote use security version 2 login
 #if QT_VERSION >= 0x050500
         QByteArray  dir = _isClientSide ? "S" : "C";
-        if (!ArnSyncLogin::isEqualProof( pass, ArnSyncLogin::pwHashXchg2( dir, saltPeer, saltOwn, pwHash)))
+        if (!ArnSyncLogin::isEqualProof( pass, ArnSyncLogin::pwHashXchg2( dir, saltPeer, saltOwn, keyV2)))
             return ArnServer::LoginResult::BadPassword;
 
         QByteArray  fp = xsm.value("fp");
         if (!ArnSyncLogin::isEqualProof( xsm.value("passCh"),
-                                         ArnSyncLogin::pwHashXchg2( dir + "B", saltPeer, saltOwn, pwHash, fp)))
+                                         ArnSyncLogin::pwHashXchg2( dir + "B", saltPeer, saltOwn, keyV2, fp)))
             return ArnServer::LoginResult::Attack;  // Fingerprint changed on the way
         if (fp != certFingerprint())
             return ArnServer::LoginResult::Attack;  // Not the same connection
@@ -960,6 +977,7 @@ void  ArnSync::loginToArn( const QString& userName, const QString& passwordHash,
     //// Client side
     _loginUserName = userName;
     _loginPwHash   = passwordHash;
+    _loginKeyV2.clear();  // New credentials, new key when needed
     _allow         = allow;
 
     loginToArn();
@@ -972,11 +990,23 @@ void  ArnSync::loginToArn()
     if (_loginUserName.isEmpty())  return;  // Empty username not valid, do nothing
     if (_loginNextSeq != -2)  return;  // Not in correct seq to perform this login step
 
+    if (_useSecurityVer >= 2)
+        ensureLoginKeyV2();
     XStringMap  xsm;
     xsm.add("user", _loginUserName);
-    addProofSet( xsm, _loginPwHash, _loginSalt1, _loginSalt2);
+    addProofSet( xsm, _loginPwHash, _loginKeyV2, _loginSalt1, _loginSalt2);
     sendLogin( 2, xsm);
     _loginNextSeq = 3;
+}
+
+
+//// Client side, the stretched key is computed once per credentials (kept at retry and reconnect)
+void  ArnSync::ensureLoginKeyV2()
+{
+    if (_loginKeyV2.isEmpty() || (_loginKeyV2Rounds != _loginKeyRounds)) {
+        _loginKeyV2       = ArnSyncLogin::pwKeyV2( _loginUserName, _loginPwHash, _loginKeyRounds);
+        _loginKeyV2Rounds = _loginKeyRounds;
+    }
 }
 
 
@@ -995,9 +1025,12 @@ void  ArnSync::doLoginSeq0End()
     }
 
     _loginSalt2 = Arn::rand();
+    _loginKeyRounds = _arnLogin ? _arnLogin->keyRounds() : Arn::loginKeyRoundsDefault;
     XStringMap  xsm;
     xsm.add("demand", QByteArray::number( _isDemandLogin));
     xsm.add("salt2", QByteArray::number( _loginSalt2));
+    if (_useSecurityVer >= 2)
+        xsm.addNum("rounds", _loginKeyRounds);  // Key stretching rounds for the login
     sendLogin( 1, xsm);
     _loginNextSeq = 2;
 }
@@ -1041,11 +1074,23 @@ uint  ArnSync::doCommandLogin()
 
         //// Client side
         _loginSalt2 = _commandMap.value("salt2").toUInt();
+        _loginKeyRounds = _commandMap.indexOf("rounds") >= 0  // Missing when not security version 2
+                        ? _commandMap.value("rounds").toInt() : Arn::loginKeyRoundsDefault;
         bool  isRemoteDemandLogin = _commandMap.value("demand").toUInt() != 0;
+        bool  isRoundsOk = (_useSecurityVer < 2)
+                        || ((_loginKeyRounds >= _loginKeyRoundsMin) && (_loginKeyRounds <= Arn::loginKeyRoundsMax));
         if ((_isDemandLogin || isRemoteDemandLogin) && !isSecurityVerOk()) {
             _loginNextSeq = -1;  // No login with this security version, free paths still usable
             _remoteAllow = Arn::Allow::None;
             emit loginRequired(5);  // Client deny, security version not satisfied
+        }
+        else if ((_isDemandLogin || isRemoteDemandLogin) && !isRoundsOk) {
+            _loginNextSeq = -1;  // No login with these key rounds, free paths still usable
+            _remoteAllow = Arn::Allow::None;
+            ArnM::errorLog( QString(tr("Login key rounds=%1 not accepted, min=%2 max=%3"))
+                            .arg( _loginKeyRounds).arg( _loginKeyRoundsMin).arg( Arn::loginKeyRoundsMax),
+                            ArnError::SecurityVerRefused, _sessionHandler);
+            emit loginRequired(5);  // Client deny, security not satisfied
         }
         else if (_isDemandLogin || isRemoteDemandLogin) {
             _loginNextSeq = -2;  // Temporary invalid seq while login is handled by application
@@ -1072,8 +1117,11 @@ uint  ArnSync::doCommandLogin()
         _allow = Arn::Allow::None;  // Deafult no access
         _loginOwnResult = ArnServer::LoginResult::BadPassword;
         const ArnSyncLogin::AccessSlot*  accSlot = _arnLogin->findAccess( userClient);
+        QByteArray  keyV2;  // Only computed for a known user when version 2 is used by any side
         if (accSlot) {
-            _loginOwnResult = verifyPeer( _commandMap, accSlot->pwHash, _loginSalt1, _loginSalt2);
+            if ((_useSecurityVer >= 2) || (_commandMap.indexOf("passCh") >= 0))
+                keyV2 = _arnLogin->accessKeyV2( accSlot->userName, _loginKeyRounds);
+            _loginOwnResult = verifyPeer( _commandMap, accSlot->pwHash, keyV2, _loginSalt1, _loginSalt2);
         }
         if (_loginOwnResult == ArnServer::LoginResult::Attack) {
             stat = 2;  // Client knows password, but not same connection
@@ -1105,7 +1153,7 @@ uint  ArnSync::doCommandLogin()
         xsm.add("stat", QByteArray::number( stat));
         xsm.add("allow", QByteArray::number( _allow.toInt()));
         if (stat)  // Only give own proof to a client that has proved the password
-            addProofSet( xsm, accSlot->pwHash, _loginSalt2, _loginSalt1);
+            addProofSet( xsm, accSlot->pwHash, keyV2, _loginSalt2, _loginSalt1);
         else
             xsm.add("pass", QByteArray());
         sendLogin( 3, xsm);
@@ -1124,7 +1172,9 @@ uint  ArnSync::doCommandLogin()
         if (!statServer)
             _loginReqCode = 1;  // Server deny, login retry
         else {
-            int  res = verifyPeer( _commandMap, _loginPwHash, _loginSalt2, _loginSalt1);
+            if (_commandMap.indexOf("passCh") >= 0)
+                ensureLoginKeyV2();
+            int  res = verifyPeer( _commandMap, _loginPwHash, _loginKeyV2, _loginSalt2, _loginSalt1);
             if (res == ArnServer::LoginResult::BadPassword)
                 _loginReqCode = 2;  // Client deny, server not ok
             else if ((res == ArnServer::LoginResult::Attack) || (statServer == 2)) {

@@ -48,16 +48,24 @@ public:
         QString  userName;
         QString  pwHash;  // Hashed Password
         Arn::Allow  allow;
+        QByteArray  keyV2;  // Cached security version 2 login key, empty = not computed
+        int  keyV2Rounds;   // Key stretching rounds of the cached key
+        AccessSlot() : keyV2Rounds(0)  {}
     };
 
     ArnSyncLogin();
 
     void  addAccess( const QString& userName, const QString& password, Arn::Allow allow);
     const AccessSlot*  findAccess( const QString& userName);
+    QByteArray  accessKeyV2( const QString& userName, int rounds);
+    void  setKeyRounds( int rounds);
+    int  keyRounds()  const;
 
     static QByteArray  pwHashXchg( uint saltA, uint saltB, const QString& password);
     static QByteArray  pwHashXchg2( const QByteArray& label, uint saltA, uint saltB,
-                                    const QString& password, const QByteArray& fp = QByteArray());
+                                    const QByteArray& keyV2, const QByteArray& fp = QByteArray());
+    static QByteArray  pwKeyV2( const QString& userName, const QString& pwHash, int rounds);
+    static QByteArray  pbkdf2Sha256( const QByteArray& pw, const QByteArray& salt, int rounds, int dkLen);
     static QString  passwordHash( const QString& password);
     static bool  isPwHash( const QString& password);
     static bool  isEqualProof( const QByteArray& a, const QByteArray& b);
@@ -90,6 +98,7 @@ private:
     int  _delayMaxMs;
     int  _delayForgetMs;
     int  _delayFailsBeforeGrow;
+    int  _keyRounds;
 };
 //! \endcond
 

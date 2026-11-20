@@ -411,6 +411,16 @@ A _security version_ covers both the encryption (when used) and the login:
 * 1 = Legacy, any SSL/TLS protocol and cipher, SHA-1 based login.
 * 2 = TLS 1.2 or later with only forward secrecy ciphers (ECDHE/DHE or TLS 1.3), and a
   HMAC-SHA256 login bound to the connection (see [man in the middle](#gen_mitm)).
+  The login key is stretched by PBKDF2, so guessing the password from a captured login
+  is slow. Strong passwords are still recommended.
+
+The key stretching rounds of the version 2 login are set at the server by
+ArnServer::setLoginKeyRounds(), default 10000, and sent to the client at login start.
+A client accepts them from its lowest accepted rounds, ArnClient::setLoginKeyRoundsMin()
+(default 10000), up to 1000000, otherwise the login is refused (code 5). Raise the rounds
+at the server only; lower them only together with the minimum at the clients.
+A man in the middle can't lower the rounds below the client minimum, but changing them
+makes the login fail as a bad password.
 
 The used version is negotiated as the highest version supported by both sides, also when
 the connection is not encrypted. It decides the login method. Arn::securityVerMax is the

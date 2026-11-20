@@ -240,6 +240,31 @@ public:
      */
     int  securityVerMin()  const;
 
+    //! Set the key stretching rounds for the security version 2 login
+    /*! The login key is stretched by PBKDF2-HMAC-SHA256, which makes guessing the
+     *  password from a captured login slow. More rounds give slower guessing, but
+     *  also a slower login: about 2.7 ms per 1000 rounds on a desktop PC, once per login
+     *  at the client and once per user at the server.
+     *
+     *  The rounds are sent to the client at login start. A client accepts them from its
+     *  lowest accepted rounds (default Arn::loginKeyRoundsDefault) up to Arn::loginKeyRoundsMax,
+     *  otherwise the login is refused (client loginRequired() with code 5).
+     *  The rounds can be raised at the server only, but lowering them below the default
+     *  also needs ArnClient::setLoginKeyRoundsMin() at the clients.
+     *
+     *  Default is Arn::loginKeyRoundsDefault (10000). The value is limited to the range 1 to
+     *  Arn::loginKeyRoundsMax. Security version 1 is not affected.
+     *  \param[in] rounds is the key stretching rounds.
+     *  \see ArnClient::setLoginKeyRoundsMin()
+     */
+    void  setLoginKeyRounds( int rounds);
+
+    //! Get the key stretching rounds for the security version 2 login
+    /*! \return the key stretching rounds.
+     *  \see setLoginKeyRounds()
+     */
+    int  loginKeyRounds()  const;
+
     //! Set an own (unique) server certificate instead of the built-in certificate
     /*! An own certificate makes security version 2 protect against man in the middle
      *  attacks: the login of each client is bound to the certificate, so a man in the

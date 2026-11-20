@@ -588,6 +588,22 @@ void  ArnClient::setSecurityVerMin( int ver)
 }
 
 
+int  ArnClient::loginKeyRoundsMin()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->loginKeyRoundsMin();
+}
+
+
+void  ArnClient::setLoginKeyRoundsMin( int rounds)
+{
+    Q_D(ArnClient);
+
+    d->_arnNetSync->setLoginKeyRoundsMin( rounds);
+}
+
+
 QString  ArnClient::passwordHash( const QString& password)
 {
     return ArnSyncLogin::passwordHash( password);

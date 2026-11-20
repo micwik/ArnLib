@@ -48,6 +48,7 @@ ArnSyncLogin::ArnSyncLogin()
     _delayMaxMs           = 60000;
     _delayForgetMs        = 15 * 60 * 1000;
     _delayFailsBeforeGrow = 10;
+    _keyRounds            = Arn::loginKeyRoundsDefault;
     _clock.start();
 }
 
@@ -71,6 +72,33 @@ const ArnSyncLogin::AccessSlot*  ArnSyncLogin::findAccess( const QString& userNa
 }
 
 
+//// Security version 2 login key for a user, computed at first use and then cached
+QByteArray  ArnSyncLogin::accessKeyV2( const QString& userName, int rounds)
+{
+    if (!_accessTab.contains( userName))  return QByteArray();
+
+    AccessSlot&  slot = _accessTab[ userName];
+    if (slot.keyV2.isEmpty() || (slot.keyV2Rounds != rounds)) {
+        slot.keyV2       = pwKeyV2( userName, slot.pwHash, rounds);
+        slot.keyV2Rounds = rounds;
+    }
+    return slot.keyV2;
+}
+
+
+//// Key stretching rounds sent to clients at login start (server side)
+void  ArnSyncLogin::setKeyRounds( int rounds)
+{
+    _keyRounds = qBound( 1, rounds, Arn::loginKeyRoundsMax);
+}
+
+
+int  ArnSyncLogin::keyRounds()  const
+{
+    return _keyRounds;
+}
+
+
 QByteArray ArnSyncLogin::pwHashXchg(uint saltA, uint saltB, const QString& password)
 {
     QByteArray  pwSalted = password.toUtf8()
@@ -83,10 +111,10 @@ QByteArray ArnSyncLogin::pwHashXchg(uint saltA, uint saltB, const QString& passw
 }
 
 
-//// Login proof for security version 2, HMAC-SHA256 keyed by the hashed password
+//// Login proof for security version 2, HMAC-SHA256 keyed by the stretched password key (pwKeyV2)
 //// label is direction & type of proof, fp is the server certificate fingerprint (can be empty)
 QByteArray  ArnSyncLogin::pwHashXchg2( const QByteArray& label, uint saltA, uint saltB,
-                                       const QString& password, const QByteArray& fp)
+                                       const QByteArray& keyV2, const QByteArray& fp)
 {
 #if QT_VERSION >= 0x050500
     QByteArray  msg = label
@@ -94,10 +122,53 @@ QByteArray  ArnSyncLogin::pwHashXchg2( const QByteArray& label, uint saltA, uint
                     + "." + QByteArray::number( saltB, 16)
                     + "." + fp;
 
-    return QMessageAuthenticationCode::hash( msg, password.toUtf8(), QCryptographicHash::Sha256).toHex();
+    if (keyV2.isEmpty())  return QByteArray();  // No key, never matches a valid proof
+    return QMessageAuthenticationCode::hash( msg, keyV2, QCryptographicHash::Sha256).toHex();
 #else
-    Q_UNUSED(label)  Q_UNUSED(saltA)  Q_UNUSED(saltB)  Q_UNUSED(password)  Q_UNUSED(fp)
+    Q_UNUSED(label)  Q_UNUSED(saltA)  Q_UNUSED(saltB)  Q_UNUSED(keyV2)  Q_UNUSED(fp)
     return QByteArray();  // Not supported, never matches a valid proof
+#endif
+}
+
+
+//// Security version 2 login key, the hashed password stretched to make offline guessing slow
+QByteArray  ArnSyncLogin::pwKeyV2( const QString& userName, const QString& pwHash, int rounds)
+{
+    return pbkdf2Sha256( pwHash.toUtf8(), "ArnLib.v2:" + userName.toUtf8(), rounds, 32);
+}
+
+
+//// PBKDF2 with HMAC-SHA256 (RFC 8018), empty result when not supported (Qt < 5.5)
+QByteArray  ArnSyncLogin::pbkdf2Sha256( const QByteArray& pw, const QByteArray& salt, int rounds, int dkLen)
+{
+#if QT_VERSION >= 0x050500
+    QMessageAuthenticationCode  mac( QCryptographicHash::Sha256, pw);
+    QByteArray  dk;
+    for (quint32 block = 1; dk.size() < dkLen; ++block) {
+        QByteArray  blockNr( 4, 0);
+        blockNr[0] = char( (block >> 24) & 0xff);
+        blockNr[1] = char( (block >> 16) & 0xff);
+        blockNr[2] = char( (block >>  8) & 0xff);
+        blockNr[3] = char(  block        & 0xff);
+
+        mac.reset();
+        mac.addData( salt);
+        mac.addData( blockNr);
+        QByteArray  u = mac.result();
+        QByteArray  t = u;
+        for (int i = 1; i < rounds; ++i) {
+            mac.reset();
+            mac.addData( u);
+            u = mac.result();
+            for (int j = 0; j < t.size(); ++j)
+                t[j] = char( t.at(j) ^ u.at(j));
+        }
+        dk += t;
+    }
+    return dk.left( dkLen);
+#else
+    Q_UNUSED(pw)  Q_UNUSED(salt)  Q_UNUSED(rounds)  Q_UNUSED(dkLen)
+    return QByteArray();
 #endif
 }
 

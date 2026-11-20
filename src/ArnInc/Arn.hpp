@@ -55,7 +55,9 @@ namespace Arn {
      *  - 2 = TLS 1.2 or later, only ciphers with forward secrecy (ECDHE/DHE or TLS 1.3).
      *        The login (HMAC-SHA256) is bound to the connection, which protects against man in
      *        the middle attacks when the server has an own certificate, see
-     *        ArnServer::setSslCertificate().
+     *        ArnServer::setSslCertificate(). The login key is stretched (PBKDF2-HMAC-SHA256,
+     *        by default 10000 rounds, see ArnServer::setLoginKeyRounds()), which makes
+     *        guessing the password from a captured login slow.
      *
      *  The used version is negotiated as the highest version supported by both sides.
      *  It is negotiated also when the connection is not encrypted, and decides the login method.
@@ -69,6 +71,15 @@ namespace Arn {
 #else
     const quint8  securityVerMax = 1;  // Qt4 and old Qt5: legacy only
 #endif
+
+    //! Default key stretching rounds (PBKDF2) for the security version 2 login
+    /*! \see ArnServer::setLoginKeyRounds()
+     *  \see ArnClient::setLoginKeyRoundsMin()
+     */
+    const int  loginKeyRoundsDefault = 10000;
+
+    //! Highest key stretching rounds accepted by a client
+    const int  loginKeyRoundsMax = 1000000;
 
     extern const QString  pathLocal;
     extern const QString  pathLocalSys;

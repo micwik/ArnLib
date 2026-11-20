@@ -447,6 +447,22 @@ int  ArnServer::securityVerMin()  const
 }
 
 
+void  ArnServer::setLoginKeyRounds( int rounds)
+{
+    Q_D(ArnServer);
+
+    d->_arnLogin->setKeyRounds( rounds);
+}
+
+
+int  ArnServer::loginKeyRounds()  const
+{
+    Q_D(const ArnServer);
+
+    return d->_arnLogin->keyRounds();
+}
+
+
 //// Security version minimum used by login sessions, own certificate demands version 2
 int  ArnServer::securityVerMinUsed()  const
 {

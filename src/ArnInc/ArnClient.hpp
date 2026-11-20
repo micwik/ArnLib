@@ -384,6 +384,27 @@ public:
      */
     void  setSecurityVerMin( int ver);
 
+    //! Get the client lowest accepted key stretching rounds
+    /*! \return the lowest accepted key stretching rounds.
+     *  \see setLoginKeyRoundsMin()
+     */
+    int  loginKeyRoundsMin()  const;
+
+    //! Set the client lowest accepted key stretching rounds
+    /*! The key stretching rounds of the security version 2 login are set by the server,
+     *  see ArnServer::setLoginKeyRounds(). The client accepts them from this value up to
+     *  Arn::loginKeyRoundsMax, otherwise the login is refused (loginRequired() with code 5).
+     *  This stops a man in the middle from lowering the rounds to make a captured login
+     *  cheaper to guess.
+     *
+     *  Only lower this value when the server is set lower too.
+     *  Default is Arn::loginKeyRoundsDefault (10000). The value is limited to the range 1 to
+     *  Arn::loginKeyRoundsMax. Security version 1 is not affected.
+     *  \param[in] rounds is the lowest accepted key stretching rounds.
+     *  \see ArnServer::setLoginKeyRounds()
+     */
+    void  setLoginKeyRoundsMin( int rounds);
+
     //! Generate a hashed password from clear text password
     /*! \param[in] password is the clear text password.
      *  \return the hashed password, e.g "{A5ha62Aug}"

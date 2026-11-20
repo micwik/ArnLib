@@ -21,7 +21,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated security version, MITM protection with own server certificate)
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
 - [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
-- [ ] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (problems 1 and 2 fixed)
+- [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
 - [ ] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600)
 - [ ] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188)
 - [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
@@ -110,7 +110,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 - Optional `VerifyPeer` against the configured CA.
 
 **Status – fixed (another way):** peers are still not identified (`VerifyNone`) and the built-in key stays. The goal is encryption, not identification. The public key only lets a *passive* eavesdropper decrypt when a cipher without forward secrecy (RSA key exchange) or an old protocol is used, so that is what got fixed:
-- New *security version*, covering both encryption and login: 1 = legacy (`AnyProtocol`, all ciphers, SHA-1 login), 2 = TLS 1.2+ with forward-secret ciphers only (ECDHE/DHE or TLS 1.3) and the bound HMAC-SHA256 login (below). The version is negotiated also on unencrypted connections and decides the login method.
+- New *security version*, covering both encryption and login: 1 = legacy (`AnyProtocol`, all ciphers, SHA-1 login), 2 = TLS 1.2+ with forward-secret ciphers only (ECDHE/DHE or TLS 1.3) and the bound HMAC-SHA256 login with a PBKDF2-stretched key (below). The version is negotiated also on unencrypted connections and decides the login method.
 - `Arn::securityVerMax` ([src/ArnInc/Arn.hpp](../src/ArnInc/Arn.hpp)) is the highest version the build supports: 2 for Qt ≥ 5.5, 1 otherwise.
 - `ArnClient/ArnServer::setSecurityVerMin()`/`securityVerMin()` set the lowest version accepted. The default is 1, and the value is silently clamped to `1..securityVerMax`.
 - In `EncryptAsk`, both sides send `securityVerMin`/`securityVerMax`. A legacy 5.x peer sends neither, which counts as 1/1. The used version is `min(localMax, remoteMax)`. If that is below either side's minimum, encryption and login are refused:
@@ -144,7 +144,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 - **Protection applies when:** the server has its own certificate, the connection uses login, and at least one side uses `MustHave`.
 - **Limits:**
   - A MITM can block the server's proof set. The client then sees a generic failure (code 1), but the server still detects and reports the attack.
-  - Weak passwords can be guessed offline from a captured client proof (still H4).
+  - Weak passwords can still be guessed offline from a captured client proof, but slowly (PBKDF2, see H4).
   - Free paths are readable before login.
   - `noLoginNets` connections have no protection.
 - **Tested** (Qt 6.6, OpenSSL 3.1, loopback with a MITM proxy):
@@ -182,7 +182,18 @@ Line 758 also skips spaces without checking `startPos < size`.
 
 **Also done:** login proofs are compared in constant time (`ArnSyncLogin::isEqualProof()`).
 
-**Still open (3):** offline guessing from a captured proof and pass-the-hash. Options: PBKDF2 key stretching in security version 2, or SCRAM.
+**Done for (3):** key stretching in security version 2, in [src/ArnSyncLogin.cpp](../src/ArnSyncLogin.cpp) (`pwKeyV2()`, `pbkdf2Sha256()`):
+- The HMAC key of the version 2 proofs is `PBKDF2-HMAC-SHA256(pwHash, "ArnLib.v2:" + user, 10000 rounds, 32 bytes)` instead of `pwHash`.
+- No wire change: same seq 0–4 and keys; attack detection unchanged; version 1 untouched. `pwHash` is still the input, so `loginToArnHashed()`, ArnBrowser hashes and existing `{sha1}` server entries keep working.
+- The client computes the key once per credentials (kept at retry and reconnect). The server computes it at the first version 2 login of a known user and caches it; unknown users never trigger it.
+- Rounds parameter: set at the server by `ArnServer::setLoginKeyRounds()` (default `Arn::loginKeyRoundsDefault` = 10000) and sent as `rounds` in seq 1 (only in version 2). The client accepts them from `ArnClient::setLoginKeyRoundsMin()` (default 10000) up to `Arn::loginKeyRoundsMax` (1 000 000), otherwise `loginRequired(5)` and `ArnError::SecurityVerRefused` in the log. ArnBrowser has the setting "Key stretch min rounds". The server cache follows a change of the rounds.
+- seq 1 can't be protected from a MITM, because the client verifies the server only in seq 3. A MITM can lower the rounds at most to the client minimum (by default the same as the earlier fixed 10000), and a change makes the login fail as BadPassword (not Attack).
+- Cost: about 27 ms per key with 10000 rounds on a desktop PC (Qt 6.6). Each offline guess from a captured proof costs about 10⁴× more. Rough GPU estimate: about 10⁵ guesses/s instead of 10⁹; 8 random characters a–z0–9 take about a year instead of about an hour, 10 are out of reach. A 10⁶ word dictionary still falls in seconds, so weak passwords stay weak.
+- Version 2 was not released before this change; earlier `fix2026` builds fail version 2 login against it (BadPassword).
+
+**Accepted limits:**
+- Pass-the-hash: the stored `{sha1}` hash still works as the password, on the server and in client settings. SCRAM would fix the server side, but is too much effort for its benefit.
+- Salts stay 32 bits: both are public, so a larger size doesn't slow offline guessing, and the server salt already makes replay impractical.
 
 ### H5 – Unbounded receive buffer
 **Where:** [src/ArnSync.cpp:600-617](../src/ArnSync.cpp#L600)
