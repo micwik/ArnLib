@@ -28,7 +28,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 
 ### Medium
 - [x] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
-- [ ] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
+- [x] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
 - [ ] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
 - [ ] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
 - [ ] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
@@ -249,6 +249,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnClient.cpp:430-431](../src/ArnClient.cpp#L430), used at [:811](../src/ArnClient.cpp#L811), [:826](../src/ArnClient.cpp#L826), removal [:464](../src/ArnClient.cpp#L464)
 **Problem:** `setReference(&d->_mountPoints.last())` stores the address of a `QList` element. In Qt4/5, large types live in separate heap nodes, so the address stays stable. In Qt6, `QList` is `QVector`, so append or remove moves the elements and the stored pointer dangles (use-after-free in `doCreateArnTree`/`doDestroyArnTree`).
 **Fix:** store `MountPointSlot*` (heap-allocated) in the list, or let the ear store the local path and look the slot up by it.
+**Done:** `_mountPoints` holds heap-allocated `MountPointSlot*`, so the reference given to the ear stays valid while other mount points are added or removed. `removeMountPoint` and `~ArnClient` delete the ear before its slot.
 
 ### M3 – Thread proxy wait
 **Where:** [src/ArnM.cpp:94-97](../src/ArnM.cpp#L94), callers `linkThread` [:606](../src/ArnM.cpp#L606), `items` [:315](../src/ArnM.cpp#L315), `ArnClient::newNetItem` [src/ArnClient.cpp:765](../src/ArnClient.cpp#L765)

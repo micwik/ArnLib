@@ -70,7 +70,7 @@ private:
     QTimer*  _connectTimer;
     QTimer*  _recTimer;
     ArnItem*  _arnMountPoint;
-    QList<ArnClient::MountPointSlot>  _mountPoints;
+    QList<ArnClient::MountPointSlot*>  _mountPoints;  // Heap slots, address given to ear as reference
     Arn::XStringMap  _commandMap;
     QString  _id;
     ArnClient::HostAddrPort  _curConnectAP;

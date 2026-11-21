@@ -268,7 +268,16 @@ ArnClient::ArnClient( ArnClientPrivate& dd, QObject* parent)
 
 ArnClient::~ArnClient()
 {
+    Q_D(ArnClient);
+
     ArnClientReg::instance().remove( this);  // If registered, remove it
+
+    for (int i = 0; i < d->_mountPoints.size(); ++i) {
+        MountPointSlot*  mpSlot = d->_mountPoints.at(i);
+        delete mpSlot->arnMountPoint;  // Ear first, it refers to the slot
+        delete mpSlot;
+    }
+    d->_mountPoints.clear();
 
     delete d_ptr;
 }
@@ -376,7 +385,7 @@ bool  ArnClient::setMountPoint( const QString& path)
     QMutexLocker  locker( &d->_mutex);
 
     if (d->_mountPoints.size() == 1)
-        removeMountPointNL( d->_mountPoints.at(0).localPath);
+        removeMountPointNL( d->_mountPoints.at(0)->localPath);
 
     return addMountPointNL( path, QString());
 }
@@ -406,8 +415,8 @@ bool  ArnClient::addMountPointNL( const QString& localPath, const QString& remot
     QString  localPath_  = Arn::fullPath( localPath);
 
     //// Make sure new path isn't within other mount points path and vice verse
-    foreach (const MountPointSlot& mpSlot, d->_mountPoints) {
-        QString  mplPath = mpSlot.localPath;
+    foreach (const MountPointSlot* mpSlot, d->_mountPoints) {
+        QString  mplPath = mpSlot->localPath;
         if (localPath_.startsWith( mplPath) || mplPath.startsWith( localPath_)) {
             ArnM::errorLog( QString(tr("Mount points not exclusive: new=")) +
                             localPath + " existing=" + mplPath,
@@ -416,22 +425,25 @@ bool  ArnClient::addMountPointNL( const QString& localPath, const QString& remot
         }
     }
 
-    MountPointSlot  mpSlot;
-    mpSlot.arnMountPoint = new ArnItemNetEar( this);
-    bool  isOk = mpSlot.arnMountPoint->openFolder( localPath_);
+    // Slot on heap: its address must stay valid while the list changes (Qt6 QList is contiguous)
+    MountPointSlot*  mpSlot = new MountPointSlot;
+    mpSlot->arnMountPoint = new ArnItemNetEar( this);
+    bool  isOk = mpSlot->arnMountPoint->openFolder( localPath_);
     if (isOk) {
-        mpSlot.localPath  = localPath_;
-        mpSlot.remotePath = remotePath.isEmpty() ? localPath_ : Arn::fullPath( remotePath);
-        connect( mpSlot.arnMountPoint, SIGNAL(arnItemCreated(QString)), this, SLOT(createNewItem(QString)));
-        connect( mpSlot.arnMountPoint, SIGNAL(arnTreeCreated(QString)),
+        mpSlot->localPath  = localPath_;
+        mpSlot->remotePath = remotePath.isEmpty() ? localPath_ : Arn::fullPath( remotePath);
+        connect( mpSlot->arnMountPoint, SIGNAL(arnItemCreated(QString)), this, SLOT(createNewItem(QString)));
+        connect( mpSlot->arnMountPoint, SIGNAL(arnTreeCreated(QString)),
                  this, SLOT(doCreateArnTree(QString)));
-        connect( mpSlot.arnMountPoint, SIGNAL(arnTreeDestroyed(QString,bool)),
+        connect( mpSlot->arnMountPoint, SIGNAL(arnTreeDestroyed(QString,bool)),
                  this, SLOT(doDestroyArnTree(QString,bool)));
         d->_mountPoints += mpSlot;
-        mpSlot.arnMountPoint->setReference( &d->_mountPoints.last());  // Give a ref to this added slot
+        mpSlot->arnMountPoint->setReference( mpSlot);  // Give a ref to this added slot
     }
-    else
-        delete mpSlot.arnMountPoint;
+    else {
+        delete mpSlot->arnMountPoint;
+        delete mpSlot;
+    }
 
     return isOk;
 }
@@ -457,10 +469,10 @@ bool  ArnClient::removeMountPointNL( const QString& localPath)
 
     int mpSize = d->_mountPoints.size();
     for (int i = 0; i < mpSize; ++ i) {
-        const MountPointSlot&  mountPoint = d->_mountPoints.at(i);
-        if (mountPoint.localPath == localPath_) {
-            if (mountPoint.arnMountPoint)
-                delete mountPoint.arnMountPoint;
+        MountPointSlot*  mountPoint = d->_mountPoints.at(i);
+        if (mountPoint->localPath == localPath_) {
+            delete mountPoint->arnMountPoint;  // Ear first, it refers to the slot
+            delete mountPoint;
             d->_mountPoints.removeAt(i);
             return true;
         }
@@ -800,9 +812,9 @@ bool  ArnClient::getLocalRemotePath( const QString& path,
     bool  retVal = false;
     QString  path_ = Arn::fullPath( path);
     MountPointSlot  mpSlot;
-    foreach (const MountPointSlot& mountPoint, d->_mountPoints) {
-        if (path_.startsWith( mountPoint.localPath)) {
-            mpSlot = mountPoint;
+    foreach (const MountPointSlot* mountPoint, d->_mountPoints) {
+        if (path_.startsWith( mountPoint->localPath)) {
+            mpSlot = *mountPoint;
             retVal = true;
             break;
         }
@@ -1079,9 +1091,9 @@ void  ArnClient::onCommandDelete( const QString& remotePath)
 
     // qDebug() << "ArnClient-delete: remotePath=" << remotePath;
     QString  localPath;
-    foreach (const MountPointSlot& mountPoint, d->_mountPoints) {
-        if (remotePath.startsWith( mountPoint.remotePath)) {
-            localPath = Arn::changeBasePath( mountPoint.remotePath, mountPoint.localPath, remotePath);
+    foreach (const MountPointSlot* mountPoint, d->_mountPoints) {
+        if (remotePath.startsWith( mountPoint->remotePath)) {
+            localPath = Arn::changeBasePath( mountPoint->remotePath, mountPoint->localPath, remotePath);
             break;
         }
     }
