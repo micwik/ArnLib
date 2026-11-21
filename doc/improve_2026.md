@@ -20,7 +20,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 ### High
 - [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated security version, MITM protection with own server certificate)
 - [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
-- [ ] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101)
+- [x] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101) – fixed
 - [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
 - [x] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600) – fixed
 - [x] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188) – fixed
@@ -161,6 +161,12 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101), [src/ArnCoreItem.cpp:63-66](../src/ArnCoreItem.cpp#L63), [src/ArnInc/ArnBasicItem.hpp](../src/ArnInc/ArnBasicItem.hpp) (has `operator=` but no copy ctor)
 **Problem:** `ArnBasicItem b(a);` or passing an item by value compiles and shallow-copies `d_ptr`, and `_link` is not referenced. The result is a double delete and a broken link ref count.
 **Fix:** declare `ArnCoreItem(const ArnCoreItem&);` as private and don't define it (C++98/Qt4-safe), or use `Q_DISABLE_COPY` with care, because `operator=` is intentionally value assignment.
+
+**Done:**
+- `Q_DISABLE_COPY( ArnCoreItem)`, so subclasses must copy explicitly. The internal `ArnItemNet` is also not copyable (holds session state). QObject based items were never copyable.
+- `ArnBasicItem` and `ArnAdaptItem` got a real copy constructor: a new handle with own private data, own link reference and new `itemId()`, opened on the same object (`ArnM::link()` on the path, never created; closed or retired original gives a closed copy). Later close/delete of the original doesn't affect the copy.
+- Copied settings: modes, sync mode, ignoreSameValue, useUncrossed, reference and a custom event handler (not owned; both items deliver to it, separated by `target()`). The standard event handler is the one of the current thread. Pending events are not copied. `ArnAdaptItem` also copies its callbacks, with the original locked.
+- `operator=` is still value assignment.
 
 ### H4 – Login protocol weaknesses
 **Where:** [src/ArnSync.cpp:889-903](../src/ArnSync.cpp#L889), [:797-803](../src/ArnSync.cpp#L797), [src/ArnSyncLogin.cpp:63-83](../src/ArnSyncLogin.cpp#L63)

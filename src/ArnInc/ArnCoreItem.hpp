@@ -103,6 +103,7 @@ protected:
 
 private:
     void  init();
+    Q_DISABLE_COPY( ArnCoreItem)  // Subclasses must copy explicitly, d_ptr can't be shared
 };
 
 MQ_DECLARE_OPERATORS_FOR_FLAGS( ArnCoreItem::Heritage)

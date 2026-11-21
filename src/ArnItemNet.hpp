@@ -107,6 +107,7 @@ public:
     using ArnBasicItem::openWithFlags;
 
 private:
+    Q_DISABLE_COPY( ArnItemNet)  // Holds session state
     void  init();
 
     void*  _sessionHandler;  // E.g ArnClient

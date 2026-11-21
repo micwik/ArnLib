@@ -74,6 +74,22 @@ ArnAdaptItem::ArnAdaptItem()
 }
 
 
+ArnAdaptItem::ArnAdaptItem( const ArnAdaptItem& other)
+    : ArnBasicItem( *new ArnAdaptItemPrivate)
+{
+    init();
+    Q_D(ArnAdaptItem);
+    const ArnAdaptItemPrivate*  od = other.d_func();
+
+    QMutexLocker  mutexLocker( &od->_mutex);
+    d->_changedCB       = od->_changedCB;
+    d->_linkDestroyedCB = od->_linkDestroyedCB;
+    d->_arnEventCB      = od->_arnEventCB;
+    typedef Arn::LinkFlags  Flags;
+    copyFrom( other, Flags::SilentError | Flags::Threaded);
+}
+
+
 ArnAdaptItem::~ArnAdaptItem()
 {
 }

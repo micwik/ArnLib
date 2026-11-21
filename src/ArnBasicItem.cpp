@@ -96,6 +96,39 @@ ArnBasicItem::ArnBasicItem()
 }
 
 
+ArnBasicItem::ArnBasicItem( const ArnBasicItem& other)
+    : ArnCoreItem( *new ArnBasicItemPrivate)
+{
+    init();
+    copyFrom( other, Arn::LinkFlags::SilentError);
+}
+
+
+void  ArnBasicItem::copyFrom( const ArnBasicItem& other, Arn::LinkFlags openFlags)
+{
+    Q_D(ArnBasicItem);
+    const ArnBasicItemPrivate*  od = other.d_func();
+
+    //// Settings, not: id, std event handler, pending events, assigning, heritage
+    d->_reference         = od->_reference;
+    d->_syncMode          = od->_syncMode;
+    d->_mode              = od->_mode;
+    d->_syncModeLinkShare = od->_syncModeLinkShare;
+    d->_useUncrossed      = od->_useUncrossed;
+    d->_ignoreSameValue   = od->_ignoreSameValue;
+    d->_isOnlyEcho        = od->_isOnlyEcho;
+    if (!od->_isStdEvHandler) {  // Custom event handler is shared, not owned
+        d->_eventHandler   = od->_eventHandler;
+        d->_isStdEvHandler = false;
+    }
+
+    //// Own reference to the same object, never create (closed or destroyed gives closed)
+    if (!other._link || other._link->isRetired())  return;
+    openFlags.set( Arn::LinkFlags::CreateAllowed, false);
+    openWithFlags( other._link->linkPath(), openFlags);
+}
+
+
 ArnBasicItem::ArnBasicItem( ArnBasicItemPrivate& dd)
     : ArnCoreItem( dd)
 {

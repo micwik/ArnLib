@@ -144,6 +144,13 @@ public:
      */
     ArnAdaptItem();
 
+    //! Copy constructor, opens a new handle to the same _Arn Data Object_
+    /*! Same as ArnBasicItem::ArnBasicItem( const ArnBasicItem&), also copies the callbacks.
+     *  Thread-safe, _other_ is locked while copying.
+     *  \param[in] other is the item to copy.
+     */
+    ArnAdaptItem( const ArnAdaptItem& other);
+
     virtual  ~ArnAdaptItem();
 
     //! Open a handle to an _Arn Data Object_

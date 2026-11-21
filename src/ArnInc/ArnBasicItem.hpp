@@ -78,6 +78,8 @@ but it can provide ArnEvents (based on QEvents) to be sent to any QObject based 
 
 There can be any amount of ArnBasicItem:s opened (pointing) to the same
 _Arn Data object_. Deleting the ArnBasicItem won't effect the _Arn Data object_.
+A copy (copy constructor) opens the same _Arn Data object_, while assignment
+(`operator=`) assigns the value.
 
 This class is not thread-safe, but the _Arn Data object_ is, so each thread should
 have it's own handles i.e ArnBasicItem instances.
@@ -127,6 +129,25 @@ public:
     /*!
      */
     ArnBasicItem();
+
+    //! Copy constructor, opens a new handle to the same _Arn Data Object_
+    /*! The copy is an own handle (own reference to the object) and is not affected by
+     *  later closing or deleting of _other_. Note that `operator=` assigns the value.
+     *
+     *  Copied from _other_: the _Arn Data Object_, the modes, the sync mode, ignoreSameValue,
+     *  reference() and a custom event handler, see setEventHandler(). An event handler set
+     *  for both items gets the events of each item, use ArnEvent::target() to separate them.
+     *
+     *  Not copied: itemId() (new unique), the standard event handler (the copy gets the
+     *  standard event handler of the current thread) and pending events.
+     *
+     *  If _other_ is closed or its _Arn Data Object_ is destroyed, the copy is closed.
+     *  The object is never created by the copy.
+     *
+     *  Should be done in the thread of _other_, use ArnAdaptItem for other threads.
+     *  \param[in] other is the item to copy.
+     */
+    ArnBasicItem( const ArnBasicItem& other);
 
     virtual  ~ArnBasicItem();
 
@@ -589,6 +610,7 @@ protected:
 
     //// Methods not to be public
     bool  openWithFlags( const QString& path, Arn::LinkFlags linkFlags);
+    void  copyFrom( const ArnBasicItem& other, Arn::LinkFlags openFlags);
     /*! \obsolete
      */
     void  setForceKeep( bool fk = true);
