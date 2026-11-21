@@ -205,9 +205,9 @@ private:
     void  addToFluxQue( const ArnLinkHandle& handleData, const QByteArray* valueData,
                         ArnItemNet* itemNet);
     void  addToModeQue( ArnItemNet* itemNet);
-    void  sendFluxItem( const ArnItemNet* itemNet);
-    void  sendSyncItem( ArnItemNet* itemNet);
-    void  sendModeItem( ArnItemNet* itemNet);
+    bool  sendFluxItem( const ArnItemNet* itemNet);
+    bool  sendSyncItem( ArnItemNet* itemNet);
+    bool  sendModeItem( ArnItemNet* itemNet);
     void  sendLogin( int seq, const Arn::XStringMap& xsMap);
     void  eventToFluxQue( uint netId, int type, const QByteArray& data);
     void  atomicOpToFluxQue( int op, const QVariant& arg1, const QVariant& arg2, const ArnItemNet* itemNet);

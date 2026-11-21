@@ -2268,45 +2268,49 @@ void  ArnSync::sendNext()
 
     ArnItemNet*  itemNet;
 
-    if (!_syncQueue.isEmpty()) {
-        itemNet = _syncQueue.dequeue();
-        sendSyncItem( itemNet);
-        _isSending = true;
-    }
-    else if (!_modeQueue.isEmpty()) {
-        itemNet = _modeQueue.dequeue();
-        sendModeItem( itemNet);
-        itemNet->resetDirtyMode();
-        _isSending = true;
-    }
-    else {  // Flux queues - send entity with lowest queue number
-        int  itemQueueNum = _fluxItemQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxItemQueue.head()->queueNum();
-        int  pipeQueueNum = _fluxPipeQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxPipeQueue.head()->queueNum;
-        int  itemQueueRel = itemQueueNum - _queueNumDone;
-        int  pipeQueueRel = pipeQueueNum - _queueNumDone;
-
-        if ((itemQueueRel < MAX_BIG_INT) || (pipeQueueRel < MAX_BIG_INT)) { // At least 1 flux queue not empty
-            if (itemQueueRel < pipeQueueRel) {  // Item flux queue
-                _queueNumDone = itemQueueNum;
-
-                itemNet = _fluxItemQueue.dequeue();
-                sendFluxItem( itemNet);
-                itemNet->resetDirtyValue();
-            }
-            else {  // Pipe flux queue
-                _queueNumDone = pipeQueueNum;
-
-                FluxRec*  fluxRec = _fluxPipeQueue.dequeue();
-                _fluxRecPool += fluxRec;
-                send( fluxRec->xString);
-            }
-            _isSending = true;
+    forever {  // Loop until one entity is sent, closed items are skipped (no recursion)
+        if (!_syncQueue.isEmpty()) {
+            itemNet = _syncQueue.dequeue();
+            if (sendSyncItem( itemNet))  break;
         }
-        else {  // Nothing more to send
-            if (_isClosed)
-                closeFinal();
+        else if (!_modeQueue.isEmpty()) {
+            itemNet = _modeQueue.dequeue();
+            bool  isSent = sendModeItem( itemNet);
+            itemNet->resetDirtyMode();
+            if (isSent)  break;
+        }
+        else {  // Flux queues - send entity with lowest queue number
+            int  itemQueueNum = _fluxItemQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxItemQueue.head()->queueNum();
+            int  pipeQueueNum = _fluxPipeQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxPipeQueue.head()->queueNum;
+            int  itemQueueRel = itemQueueNum - _queueNumDone;
+            int  pipeQueueRel = pipeQueueNum - _queueNumDone;
+
+            if ((itemQueueRel < MAX_BIG_INT) || (pipeQueueRel < MAX_BIG_INT)) { // At least 1 flux queue not empty
+                if (itemQueueRel < pipeQueueRel) {  // Item flux queue
+                    _queueNumDone = itemQueueNum;
+
+                    itemNet = _fluxItemQueue.dequeue();
+                    bool  isSent = sendFluxItem( itemNet);
+                    itemNet->resetDirtyValue();
+                    if (isSent)  break;
+                }
+                else {  // Pipe flux queue
+                    _queueNumDone = pipeQueueNum;
+
+                    FluxRec*  fluxRec = _fluxPipeQueue.dequeue();
+                    _fluxRecPool += fluxRec;
+                    send( fluxRec->xString);
+                    break;
+                }
+            }
+            else {  // Nothing more to send
+                if (_isClosed)
+                    closeFinal();
+                return;
+            }
         }
     }
+    _isSending = true;  // Only when something was written, bytesWritten() will call sendNext()
 }
 
 
@@ -2339,23 +2343,18 @@ QByteArray  ArnSync::makeFluxString( const ArnItemNet* itemNet, const ArnLinkHan
 }
 
 
-void  ArnSync::sendFluxItem( const ArnItemNet* itemNet)
+bool  ArnSync::sendFluxItem( const ArnItemNet* itemNet)
 {
-    if (!itemNet || !itemNet->isOpen()) {
-        sendNext();  // Warning: this is recursion while not existing items
-        return;
-    }
+    if (!itemNet || !itemNet->isOpen())  return false;  // Not sent, caller takes next
 
     send( makeFluxString( itemNet, ArnLinkHandle::null(), arnNullptr));
+    return true;
 }
 
 
-void  ArnSync::sendSyncItem( ArnItemNet* itemNet)
+bool  ArnSync::sendSyncItem( ArnItemNet* itemNet)
 {
-    if (!itemNet  ||  !itemNet->isOpen()) {
-        sendNext();  // Warning: this is recursion while not existing items
-        return;
-    }
+    if (!itemNet  ||  !itemNet->isOpen())  return false;  // Not sent, caller takes next
 
     _syncMap.clear();
     _syncMap.add(ARNRECNAME, "sync");
@@ -2369,21 +2368,20 @@ void  ArnSync::sendSyncItem( ArnItemNet* itemNet)
     if (Arn::debugShareObj)  qDebug() << "Send sync: localPath=" << itemNet->path()
                                       << ", " << _syncMap.toXString();
     sendXSMap( _syncMap);
+    return true;
 }
 
 
-void  ArnSync::sendModeItem( ArnItemNet* itemNet)
+bool  ArnSync::sendModeItem( ArnItemNet* itemNet)
 {
-    if (!itemNet  ||  !itemNet->isOpen()) {
-        sendNext();  // Warning: this is recursion while not existing items
-        return;
-    }
+    if (!itemNet  ||  !itemNet->isOpen())  return false;  // Not sent, caller takes next
 
     _syncMap.clear();
     _syncMap.add(ARNRECNAME, "mode");
     _syncMap.add("id", QByteArray::number( itemNet->netId()));
     _syncMap.add("data", itemNet->getModeString());
     sendXSMap( _syncMap);
+    return true;
 }
 
 

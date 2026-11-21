@@ -30,7 +30,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
 - [x] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
 - [x] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
-- [ ] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
+- [x] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
 - [ ] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
 - [ ] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
 - [ ] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
@@ -261,6 +261,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.cpp:1935-1980](../src/ArnSync.cpp#L1935), [:1851](../src/ArnSync.cpp#L1851)
 **Problem:** Each closed or invalid queued item calls `sendNext()` again, so the recursion depth equals the number of dead items.
 **Fix:** make the `send*Item` functions return `bool sent`, and loop inside `sendNext()` until one is sent or the queues are empty.
+**Done:** the `send*Item` functions return `bool` and `sendNext()` loops past closed items. This also fixes a stall: `_isSending` was set even when the recursion found nothing to send, so no `bytesWritten` came and later syncs/values waited until some other write (or reconnect). `_isSending` is now set only after an actual write.
 
 ### M5 – Queue-number overflow
 **Where:** [src/ArnSync.hpp:47](../src/ArnSync.hpp#L47), [:177](../src/ArnSync.hpp#L177), [:253-254](../src/ArnSync.hpp#L253), [src/ArnSync.cpp:1736](../src/ArnSync.cpp#L1736), [:1825](../src/ArnSync.cpp#L1825), [:1876-1879](../src/ArnSync.cpp#L1876), [src/ArnItemNet.hpp:115](../src/ArnItemNet.hpp#L115)
