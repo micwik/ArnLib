@@ -461,7 +461,8 @@ QString  makeHostWithInfo( const QString& host, const QString& info);
  */
 QString  hostFromHostWithInfo( const QString& hostWithInfo);
 
-bool  isNullPtr( const void* ptr);
+//! \deprecated Compare with arnNullptr instead.
+Q_DECL_DEPRECATED bool  isNullPtr( const void* ptr);
 
 uint  rand();
 

@@ -29,17 +29,11 @@
 // PARTICULAR PURPOSE.  See the GNU Lesser General Public License for more details.
 //
 
-#if defined __GNUC__ && __GNUC__ >= 6
-#  pragma GCC diagnostic ignored "-Wnull-dereference"
-#endif
-
 #include "ArnInc/ArnLinkHandle.hpp"
 #include <QDebug>
 
 using namespace Arn;
 
-
-//// WARNING !!!  This class can have a this-pointer that is zero (0), for optimization.
 
 void ArnLinkHandle::init()
 {
@@ -56,11 +50,6 @@ ArnLinkHandle::ArnLinkHandle()
 
 ArnLinkHandle::ArnLinkHandle( const ArnLinkHandle& other)
 {
-    if ( isNullPtr( &other)) {  // other is NULL
-        init();
-        return;
-    }
-
     _codes = other._codes;
     _flags = other._flags;
     if (other._data)
@@ -79,8 +68,6 @@ ArnLinkHandle::ArnLinkHandle( const ArnLinkHandle::Flags& flags)
 
 ArnLinkHandle::~ArnLinkHandle()
 {
-    if (isNullPtr( this))  return;  // Shouldn't be called ...
-
     if (_data)
         delete _data;
 }
@@ -88,37 +75,25 @@ ArnLinkHandle::~ArnLinkHandle()
 
 const ArnLinkHandle&  ArnLinkHandle::null()
 {
-    return *nullPtr();
-}
-
-
-const ArnLinkHandle* ArnLinkHandle::nullPtr()
-{
-    return static_cast<ArnLinkHandle*>( arnNullptr);
+    static const ArnLinkHandle  nullHandle;  // Constructed at first use
+    return nullHandle;
 }
 
 
 const ArnLinkHandle::Flags&  ArnLinkHandle::flags()  const
 {
-    static Flags  nullFlags;
-    if (isNullPtr( this))  return nullFlags;  // ArnHandle is NULL
-
     return _flags;
 }
 
 
 ArnLinkHandle::Flags&  ArnLinkHandle::flags()
 {
-    static Flags  nullFlags;
-    if (isNullPtr( this))  return nullFlags;  // ArnHandle is NULL, should not be used ...
-
     return _flags;
 }
 
 
 ArnLinkHandle&  ArnLinkHandle::add( Code code, const QVariant& value)
 {
-    if (isNullPtr( this))  return *this;  // ArnHandle is NULL
     if (code == Normal)  return *this;  // Adding nothing
 
     if (!_data)
@@ -131,16 +106,12 @@ ArnLinkHandle&  ArnLinkHandle::add( Code code, const QVariant& value)
 
 bool  ArnLinkHandle::has( Code code)  const
 {
-    if (isNullPtr( this))  return false;  // ArnHandle is NULL
-
     return _codes.testFlag( code);
 }
 
 
 bool  ArnLinkHandle::isNull()  const
 {
-    if (isNullPtr( this))  return true;  // ArnHandle is NULL
-
     return (_codes == Normal) && (_flags == Flags());
 }
 
@@ -148,8 +119,6 @@ bool  ArnLinkHandle::isNull()  const
 const QVariant&  ArnLinkHandle::valueRef( Code code)  const
 {
     static QVariant  nullValue;
-
-    if (isNullPtr( this))  return nullValue;  // ArnHandle is NULL
 
     if (!_data || !has( code))  // Should not be used ...
         return nullValue;

@@ -40,8 +40,6 @@
 #include <QMap>
 
 
-/// WARNING !!!  This class can have a this-pointer that is zero (0), for optimization.
-
 //! \cond ADV
 class ArnLinkHandle
 {
@@ -78,6 +76,9 @@ public:
 
     ArnLinkHandle&  add( Code code, const QVariant& valueRef);
     bool  has( Code code)  const;
+    //! True when the handle carries no information (no codes, default flags)
+    /*! null() is always null.
+     */
     bool  isNull()  const;
     const QVariant&  valueRef( Code code)  const;
 
@@ -87,7 +88,6 @@ public:
 private:
     ArnLinkHandle&  operator=( const ArnLinkHandle&);  // Protect from usage
     void  init();
-    static const ArnLinkHandle*  nullPtr();
 
     Flags  _flags;
     Codes  _codes;

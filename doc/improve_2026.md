@@ -19,7 +19,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 
 ### High
 - [x] **H1** The same SSL private key ships in every lib, with VerifyNone and AnyProtocol: no real TLS security – [src/ArnSync.cpp:107](../src/ArnSync.cpp#L107) – fixed (negotiated security version, MITM protection with own server certificate)
-- [ ] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89)
+- [x] **H2** `ArnLinkHandle` uses a null `this` reference (undefined behaviour) – [src/ArnLinkHandle.cpp:89](../src/ArnLinkHandle.cpp#L89) – fixed
 - [x] **H3** `ArnBasicItem`/`ArnCoreItem` implicit copy ctor shallow-copies `d_ptr`, giving a double delete – [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101) – fixed
 - [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
 - [x] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600) – fixed
@@ -156,6 +156,12 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnLinkHandle.cpp:40-160](../src/ArnLinkHandle.cpp#L40) (`null()` returns `*nullPtr()`)
 **Problem:** Member functions are called on a reference to address 0, and the code relies on `isNullPtr(this)`. This is undefined behaviour. It currently works only because `isNullPtr` lives in another file. With LTO or `-fdelete-null-pointer-checks`, the compiler can remove the checks.
 **Fix:** `static const ArnLinkHandle nullHandle; return nullHandle;`, and drop the `this` checks. This works the same in Qt4/5/6 and keeps the API unchanged.
+
+**Done:**
+- `null()` returns a function-local static object (built at first use, also safe during static init). `nullPtr()`, all `isNullPtr(this)` checks and the `-Wnull-dereference` pragma are removed.
+- `ArnEvValueChange` held a null pointer for a null handle, and its inline `handleData()` returned `*nullptr`. It now points to `ArnLinkHandle::null()` (not deleted). Old application binaries with the old inline `handleData()` also get a valid object.
+- `isNull()` keeps its meaning, "carries no information" (all users want that, empty local handles behave as `null()`), now documented.
+- `Arn::isNullPtr()` is deprecated (`Q_DECL_DEPRECATED`), no longer used in ArnLib.
 
 ### H3 – Implicit copy constructor on items
 **Where:** [src/ArnInc/ArnCoreItem.hpp:101](../src/ArnInc/ArnCoreItem.hpp#L101), [src/ArnCoreItem.cpp:63-66](../src/ArnCoreItem.cpp#L63), [src/ArnInc/ArnBasicItem.hpp](../src/ArnInc/ArnBasicItem.hpp) (has `operator=` but no copy ctor)

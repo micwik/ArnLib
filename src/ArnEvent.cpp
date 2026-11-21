@@ -190,14 +190,12 @@ ArnEvValueChange::ArnEvValueChange( int sendId, const QByteArray* valueData, con
     : ArnEvent( type())
     , _sendId( sendId)
     , _valueData( valueData)
-    , _handleData( &handleData)
+    , _handleData( &ArnLinkHandle::null())  // Never a null pointer, handleData() is a reference
 {
     if (_valueData)
         _valueData = new QByteArray( *valueData);
-    if (_handleData && !_handleData->isNull())
-        _handleData = new ArnLinkHandle( *_handleData);
-    else
-        _handleData = arnNullptr;
+    if (!handleData.isNull())
+        _handleData = new ArnLinkHandle( handleData);
 }
 
 
@@ -205,7 +203,7 @@ ArnEvValueChange::~ArnEvValueChange()
 {
     if (_valueData)
         delete _valueData;
-    if (_handleData)
+    if (_handleData != &ArnLinkHandle::null())  // The shared null handle is not owned
         delete _handleData;
 }
 
