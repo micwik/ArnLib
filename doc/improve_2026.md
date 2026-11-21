@@ -27,7 +27,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522) – fixed
 
 ### Medium
-- [ ] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
+- [x] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
 - [ ] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
 - [ ] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
 - [ ] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
@@ -243,6 +243,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnClient.cpp:176-182](../src/ArnClient.cpp#L176); used by [src/ArnDiscoverConnect.cpp:338](../src/ArnDiscoverConnect.cpp#L338)
 **Problem:** After `removeAt(index)`, the next search starts at `index + 1`, so a consecutive entry with the same priority is kept. Discover's direct-host list grows stale entries every time it changes.
 **Fix:** search from `index` (not `index + 1`) after a removal, or iterate backwards.
+**Done:** the search now starts at 0 and continues from the same `index` after a removal, so every host with the given priority is removed.
 
 ### M2 – Dangling mount-point pointer on Qt6
 **Where:** [src/ArnClient.cpp:430-431](../src/ArnClient.cpp#L430), used at [:811](../src/ArnClient.cpp#L811), [:826](../src/ArnClient.cpp#L826), removal [:464](../src/ArnClient.cpp#L464)

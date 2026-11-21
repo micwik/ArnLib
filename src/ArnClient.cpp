@@ -173,9 +173,9 @@ void  ArnClientPrivate::clearArnList( int prioFilter)
         return;
     }
 
-    int  index = -1;
+    int  index = 0;
     forever {
-        index = _hostPrioTab.indexOf( prioFilter, index + 1);
+        index = _hostPrioTab.indexOf( prioFilter, index);  // Removal moves next entry to index
         if (index < 0)  break;
         _hostTab.removeAt( index);
         _hostPrioTab.removeAt( index);
