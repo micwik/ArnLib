@@ -642,7 +642,9 @@ void  ArnPersist::dbSetupReadValue( const QString& meta, const QString& valueTxt
     }
     value = valueTxt.toUtf8();
     if (!value.isEmpty()) {
-        if (value.at(0) < 32) {  // Starting char conflicting with Export-code
+        // Starting char conflicting with Export-code, also UTF-8 lead byte (>= 0x80).
+        // qint8 is signed on all platforms, as legacy x86
+        if (qint8( value.at(0)) < 32) {
             value.insert( 0, char( Arn::ExportCode::String));  // Stuff String-code
         }
     }

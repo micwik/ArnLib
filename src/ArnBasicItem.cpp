@@ -519,8 +519,8 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame)
 void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHandle& handleData)
 {
     if (!data.isEmpty()) {
-        if (data.at(0) < 32) {  // Assume Export-code
-            switch (Arn::ExportCode::fromInt( data.at(0))) {
+        if (uchar( data.at(0)) < 32) {  // Assume Export-code, UTF-8 lead byte (>= 0x80) is text
+            switch (Arn::ExportCode::fromInt( uchar( data.at(0)))) {
             case Arn::ExportCode::Variant: {  // Legacy
                 QVariant  value;
                 QDataStream  stream( data);
@@ -670,7 +670,9 @@ QByteArray  ArnBasicItem::arnExport()  const
     else {  // Expect only normal printable (could also be \n etc)
         retVal = toString().toUtf8();
         if (!retVal.isEmpty()) {
-            if (retVal.at(0) < 32) {  // Starting char conflicting with Export-code
+            // Starting char conflicting with Export-code, also UTF-8 lead byte (>= 0x80).
+            // qint8 is signed on all platforms, as legacy x86 (old importers drop unstuffed lead byte)
+            if (qint8( retVal.at(0)) < 32) {
                 retVal.insert( 0, char( Arn::ExportCode::String));  // Stuff String-code at pos 0
             }
         }

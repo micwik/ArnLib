@@ -24,7 +24,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **H4** Login weaknesses: server trusts the client's "stat", no lockout, unsalted SHA-1 – [src/ArnSync.cpp:889](../src/ArnSync.cpp#L889) (fixed; pass-the-hash accepted)
 - [x] **H5** Unbounded receive buffer: memory DoS before login – [src/ArnSync.cpp:600](../src/ArnSync.cpp#L600) – fixed
 - [x] **H6** `get` command creates objects even when the client has no Create privilege – [src/ArnSync.cpp:1188](../src/ArnSync.cpp#L1188) – fixed
-- [ ] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522)
+- [x] **H7** Signed-`char` export-code check drops UTF-8 text that starts with a non-ASCII byte – [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522) – fixed
 
 ### Medium
 - [ ] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
@@ -222,6 +222,10 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnBasicItem.cpp:522](../src/ArnBasicItem.cpp#L522) (import), [:673](../src/ArnBasicItem.cpp#L673) (export)
 **Problem:** `data.at(0) < 32` is true for UTF-8 lead bytes (0x80–0xFF) where `char` is signed (x86, Windows). On import, such text hits `default: return;` and is **silently dropped**. On ARM (unsigned `char`) the exporter doesn't prefix it, so mixed peers lose data. Persist file loads hit the same path.
 **Fix:** `uchar(data.at(0)) < 32` in both places. This is wire-compatible: old exporters on x86 already prefix those strings.
+
+**Done:**
+- Import uses `uchar( data.at(0)) < 32`, so unstuffed UTF-8 (from ARM peers, raw `set` records, tools) is taken as text instead of being dropped.
+- Export and persist (`ArnPersist::dbSetupReadValue()`) use `qint8( value.at(0)) < 32`, i.e. also stuff a UTF-8 lead byte with `ExportCode::String`, on all platforms. Not `uchar` as first proposed: then a new x86 exporter would stop stuffing, and old x86 importers would drop the value. Now x86 export is byte-identical to before, and ARM exporters stuff too, so they also work with old x86 importers.
 
 ### M1 – `clearArnList()` skips entries
 **Where:** [src/ArnClient.cpp:176-182](../src/ArnClient.cpp#L176); used by [src/ArnDiscoverConnect.cpp:338](../src/ArnDiscoverConnect.cpp#L338)
