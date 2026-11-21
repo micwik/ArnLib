@@ -59,6 +59,7 @@ class ArnThreadCom
 public:
     ArnThreadCom() {
         _retObj = 0;
+        _done   = false;
     }
 
     //// Payload of "return value" from proxy to caller
@@ -71,6 +72,7 @@ private:
 
     QWaitCondition  _commandEnd;
     QMutex  _mutex;
+    bool  _done;  // Proxy finished, protected by _mutex
 };
 
 Q_DECLARE_METATYPE(ArnThreadCom*)
@@ -82,7 +84,7 @@ class ArnThreadComCaller
 public:
     ArnThreadComCaller();
     ~ArnThreadComCaller();
-    void  waitCommandEnd();
+    void  waitCommandEnd( const QString& info = QString());
     ArnThreadCom*  p();
 };
 

@@ -81,6 +81,7 @@ ArnThreadComCaller::ArnThreadComCaller()
     _p = ArnThreadCom::getThreadCom();
     if (Arn::debugThreading)  qDebug() << "ThreadComCaller start p=" << _p;
     _p->_mutex.lock();
+    _p->_done = false;  // Proxy can't set it until we wait (mutex held)
 }
 
 
@@ -91,9 +92,15 @@ ArnThreadComCaller::~ArnThreadComCaller()
 }
 
 
-void  ArnThreadComCaller::waitCommandEnd()
+void  ArnThreadComCaller::waitCommandEnd( const QString& info)
 {
-    _p->_commandEnd.wait( &_p->_mutex);  // Wait main-thread Proxy is finished
+    bool  isWarned = false;
+    while (!_p->_done) {  // Wait main-thread Proxy is finished, also handles spurious wakeup
+        if (!_p->_commandEnd.wait( &_p->_mutex, 10000) && !_p->_done && !isWarned) {
+            isWarned = true;  // Main thread not responding, warn once and keep waiting
+            ArnM::errorLog( QString("waited >10s, ") + info, ArnError::ThreadMainWait);
+        }
+    }
 }
 
 
@@ -114,7 +121,10 @@ ArnThreadComProxyLock::ArnThreadComProxyLock( ArnThreadCom* threadCom) :
 
 ArnThreadComProxyLock::~ArnThreadComProxyLock()
 {
+    _p->_mutex.lock();
+    _p->_done = true;
     _p->_commandEnd.wakeOne();  // wake up caller
+    _p->_mutex.unlock();
     if (Arn::debugThreading)  qDebug() << "ThreadComProxy end p=" << _p;
 }
 
@@ -184,6 +194,7 @@ ArnM::ArnM()
     _errTextTab[ ArnError::MitmDetected]    = QString(tr("Man in the middle attack detected"));
     _errTextTab[ ArnError::SecurityVerRefused] = QString(tr("Security version not accepted"));
     _errTextTab[ ArnError::RecTooLong]      = QString(tr("Received line too long"));
+    _errTextTab[ ArnError::ThreadMainWait]  = QString(tr("Waiting long for main thread"));
 
     if (Arn::debugSizes) {
         qDebug() << "====== Arn Sizes ======";
@@ -331,7 +342,7 @@ QStringList  ArnM::items( const QString& path)
                                    Qt::QueuedConnection,
                                    Q_ARG( ArnThreadCom*, threadCom.p()),
                                    Q_ARG( QString, path));
-        threadCom.waitCommandEnd();  // Wait main-thread gives retStringList
+        threadCom.waitCommandEnd( "items path=" + path);  // Wait main-thread gives retStringList
         QStringList  retStringList = threadCom.p()->_retStringList;
         threadCom.p()->_retStringList.clear();  // Manually release memory
         if (Arn::debugThreading)  qDebug() << "items-thread: end stringList=" << threadCom.p()->_retStringList;
@@ -622,7 +633,7 @@ ArnLink*  ArnM::linkThread( const QString& path, Arn::LinkFlags flags, Arn::Obje
                                Q_ARG( QString, path), Q_ARG( int, flags.toInt()),
                                Q_ARG( int, syncMode.toInt()));
     if (Arn::debugThreading)  qDebug() << "link-thread: invoked path=" << path;
-    threadCom.waitCommandEnd();  // Wait main-thread gives retLink
+    threadCom.waitCommandEnd( "link path=" + path);  // Wait main-thread gives retLink
     ArnLink*  retLink = static_cast<ArnLink*>( threadCom.p()->_retObj);
     if (retLink)  if (Arn::debugThreading)  qDebug() << "link-thread: end path=" << retLink->linkPath();
 

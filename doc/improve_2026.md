@@ -29,7 +29,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 ### Medium
 - [x] **M1** `clearArnList()` skips an entry after each removal, leaving stale hosts – [src/ArnClient.cpp:176](../src/ArnClient.cpp#L176)
 - [x] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
-- [ ] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
+- [x] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
 - [ ] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
 - [ ] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
 - [ ] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
@@ -255,6 +255,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnM.cpp:94-97](../src/ArnM.cpp#L94), callers `linkThread` [:606](../src/ArnM.cpp#L606), `items` [:315](../src/ArnM.cpp#L315), `ArnClient::newNetItem` [src/ArnClient.cpp:765](../src/ArnClient.cpp#L765)
 **Problem:** `QWaitCondition::wait` is called once, with no "done" flag. A spurious wakeup returns before the main thread has run the proxy, so the caller reads null or old `_retObj`. If the main thread doesn't run an event loop (not started yet, or blocked waiting on this thread), the call deadlocks forever.
 **Fix:** add `bool _done` to `ArnThreadCom`, set it in the proxy before `wakeOne()`, and `while (!_done) wait(...)`. Optionally add a timeout with an error log.
+**Done:** `ArnThreadCom::_done` is reset by the caller and set under the mutex by the proxy before `wakeOne()`; the caller loops `while (!_done)` with a 10 s wait. If the main thread doesn't answer within 10 s, `ArnError::ThreadMainWait` is logged once (with the call and path) and the caller keeps waiting, so return values are unchanged.
 
 ### M4 – Recursive `sendNext()`
 **Where:** [src/ArnSync.cpp:1935-1980](../src/ArnSync.cpp#L1935), [:1851](../src/ArnSync.cpp#L1851)
