@@ -256,6 +256,7 @@ protected:
      *
      *  After loading XStringMap is successfull it contains the parameters from the Txt Record,
      *  e.g. Arn::XStringMap::toXString() can return "protovers=1.0 MyParam=xyz".
+     *  A parameter without "=" gives an empty value. Empty parameters are skipped.
      *  \param[out] xsm is the loaded XStringMap if successfull, otherwise undefined.
      *  \retval true if successfull.
      *  \see setTxtRecordMap()
@@ -266,6 +267,7 @@ protected:
     //! Save a XStringMap with parameters to the Txt Record
     /*! The XStringMap contains the parameters to be saved into the Txt Record.
      *  This Txt Record will typically be used later for publishing in zero config.
+     *  A parameter ("key=value") longer than 255 bytes is skipped with a warning.
      *  \param[in] xsm is the XStringMap to be saved into the Txt Record.
      *  \see getTxtRecordMap()
      *  \see Arn::XStringMap

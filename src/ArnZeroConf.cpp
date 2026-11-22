@@ -218,9 +218,13 @@ bool  ArnZeroConfB::getTxtRecordMap( XStringMap& xsm)
         if (parLen > (txtRec.size() - 1))  return false;  // Too long parameter length
         QByteArray  par( txtRec.constData() + 1, parLen);
         txtRec.remove(0, parLen + 1);
+        if (par.isEmpty())  continue;  // Empty entry (e.g. empty Txt Record)
 
         int  eqPos = par.indexOf('=');
-        xsm.add( par.mid(0, eqPos), par.mid( eqPos + 1));
+        if (eqPos < 0)  // Key only (boolean attribute), no value
+            xsm.add( par, QByteArray());
+        else
+            xsm.add( par.left( eqPos), par.mid( eqPos + 1));
     }
     // qDebug() << "getTxtRecordMap:" << xsm.toXString();
     return true;
@@ -233,6 +237,10 @@ void  ArnZeroConfB::setTxtRecordMap( const XStringMap& xsm)
     _txtRec.clear();
     for (int i = 0; i < xsm.size(); ++i) {
         QByteArray  txtPar = xsm.key(i) + "=" + xsm.value(i);
+        if (txtPar.length() > 255) {  // Length must fit in one byte
+            qWarning() << "ZeroConf: Txt entry longer than 255 bytes skipped, key=" << xsm.key(i);
+            continue;
+        }
         txtPar.insert(0, char( quint8( txtPar.length())));
         _txtRec += txtPar;
     }

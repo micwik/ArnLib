@@ -48,7 +48,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296) – no change, not needed
 - [ ] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
 - [x] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:479](../src/ArnM.cpp#L479)
-- [ ] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
+- [x] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
 - [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
 - [ ] **L9** `ArnClientPrivate` destructor deletes the socket before ArnSync – [src/ArnClient.cpp:147](../src/ArnClient.cpp#L147)
 
@@ -380,6 +380,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 
 ### L7 – ZeroConf TXT length
 [src/ArnZeroConf.cpp:230-238](../src/ArnZeroConf.cpp#L230): entries over 255 bytes get a wrapped length byte and a corrupt record. Reject or truncate with a warning. [:220-221](../src/ArnZeroConf.cpp#L220): a TXT entry without `=` becomes key = value = whole entry.
+**Done:** `setTxtRecordMap` skips an entry over 255 bytes with a `qWarning` (no truncation, a cut value would be silently wrong). `getTxtRecordMap` gives an entry without `=` an empty value (RFC 6763 boolean attribute) and skips empty entries.
 
 ### L8 – Salts on old Qt
 [src/Arn.cpp:259-268](../src/Arn.cpp#L259): `qrand()` is seeded with the time ([src/ArnM.cpp:151](../src/ArnM.cpp#L151)) for Qt < 5.10. For Qt4/old Qt5, read from `/dev/urandom` (Unix) or `CryptGenRandom` (Windows). Note that `sizeof(uint) >= sizeof(quint64)` is never true, so that branch is dead code.
