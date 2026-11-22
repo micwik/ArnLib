@@ -575,6 +575,10 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
         stream.setVersion( DATASTREAM_VER);
         quint8  dummy;  // Will get Export-code
         stream >> dummy >> value;
+        if (stream.status() != QDataStream::Ok) {  // Incomplete or corrupt data
+            errorLog( QString("Import not valid legacy variant data"), ArnError::Undef);
+            return;
+        }
         setValue( value, ignoreSame, handleData);  // ArnLinkHandle not fully supported for QVariant
         return;
     }
@@ -637,7 +641,7 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
 #else
         bool isOk = QMetaType::load( stream, type, valData);
 #endif
-        if (!isOk) {
+        if (!isOk || (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
             errorLog( QString("Can't' import binary type:") + typeName.constData(),
                       ArnError::Undef);
             QMetaType::destroy( type, valData);

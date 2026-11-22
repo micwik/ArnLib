@@ -1193,7 +1193,8 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
         QDataStream  stream( argDataDump);
         stream.setVersion( DATASTREAM_VER);
         stream.skipRawData(2);
-        if (!QMetaType::load( stream, argInfo.typeId, argData)) {
+        if (!QMetaType::load( stream, argInfo.typeId, argData)
+        ||  (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
             errorLog( QString(tr("Can't' import bin type:") + argInfo.qtType.constData())
                       + tr(" method=") + methodName.constData(),
                       ArnError::RpcReceiveError);

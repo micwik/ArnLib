@@ -35,7 +35,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
 - [x] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
 - [x] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
-- [ ] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
+- [x] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
 - [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
 - [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
@@ -309,6 +309,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnBasicItem.cpp:523-600](../src/ArnBasicItem.cpp#L523), [src/ArnRpc.cpp:821-839](../src/ArnRpc.cpp#L821), [:1179-1201](../src/ArnRpc.cpp#L1179)
 **Problem:** Network data can name any registered metatype (`VariantBin`, legacy `QDataStream >> QVariant`, RPC `t<T>`/`tb<T>`), and the type is constructed and `load()`ed. Large types (`QImage`, containers) allow memory DoS and expose bugs in Qt's deserializers.
 **Fix:** an optional allow-list (`ArnM::setAllowedImportTypes`) and maximum payload size. Keep the default permissive for compatibility, with a strict mode for servers.
+**Done:** any registered type is accepted by design (no allow-list or size pre-check). To catch mistakes, incomplete or corrupt binary data (`VariantBin`, legacy `Variant`, RPC `tb<T>`) is now refused when the stream status is not Ok after loading. Before, `QMetaType::load` returned true for truncated data and the item or argument got a partly loaded value (e.g. a list wiped to empty).
 
 ### M10 – ArnLink threading details
 **Where:** [src/ArnLink.cpp:978-981](../src/ArnLink.cpp#L978), [:873-889](../src/ArnLink.cpp#L873), [:464-596](../src/ArnLink.cpp#L464)
