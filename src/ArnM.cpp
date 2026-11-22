@@ -493,6 +493,7 @@ void  ArnM::setValue( const QString& path, int value)
     ArnLink*  link = ArnM::link( path, Arn::LinkFlags::CreateAllowed);
 
     if (link) {
+        link->addSyncMode( Arn::ObjectSyncMode::Master);
         link->setValue( value);
         link->deref();
     }
@@ -504,6 +505,7 @@ void  ArnM::setValue( const QString& path, ARNREAL value)
     ArnLink*  link = ArnM::link( path, Arn::LinkFlags::CreateAllowed);
 
     if (link) {
+        link->addSyncMode( Arn::ObjectSyncMode::Master);
         link->setValue( value);
         link->deref();
     }
@@ -515,6 +517,7 @@ void  ArnM::setValue( const QString& path, const QByteArray& value)
     ArnLink*  link = ArnM::link( path, Arn::LinkFlags::CreateAllowed);
 
     if (link) {
+        link->addSyncMode( Arn::ObjectSyncMode::Master);
         link->setValue( value);
         link->deref();
     }
@@ -526,6 +529,7 @@ void  ArnM::setValue( const QString& path, const QVariant& value, const char* ty
     ArnLink*  link = ArnM::link( path, Arn::LinkFlags::CreateAllowed);
 
     if (link) {
+        link->addSyncMode( Arn::ObjectSyncMode::Master);
         int  valueType = 0;
         if (typeName && *typeName)
             valueType = QMetaType::type( typeName);

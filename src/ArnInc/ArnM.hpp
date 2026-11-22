@@ -204,38 +204,44 @@ public:
     static bool  isAtomicOpProvider( const QString& path);
 
     //! Assign an _integer_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      */
     static void  setValue( const QString& path, int value);
 
     //! Assign an _ARNREAL_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      */
     static void  setValue( const QString& path, ARNREAL value);
 
     //! Assign a _QString_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      */
     static void  setValue( const QString& path, const QString& value);
 
     //! Assign a _QByteArray_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      */
     static void  setValue( const QString& path, const QByteArray& value);
 
     //! Assign a _QVariant_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      *  \param[in] typeName to convert variant into, default no conversion
      */
     static void  setValue( const QString& path, const QVariant& value, const char* typeName = arnNullptr);
 
     //! Assign a _char*_ to an _Arn Data Object_ at _path_
-    /*! \param[in] path
+    /*! The _Arn Data Object_ gets sync mode Master.
+     *  \param[in] path
      *  \param[in] value to be assigned
      */
     static void  setValue( const QString& path, const char* value);

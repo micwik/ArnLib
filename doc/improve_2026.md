@@ -44,10 +44,10 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 ### Low
 - [x] **L1** Traffic counters add 32-bit sizes – [src/ArnSync.cpp:323](../src/ArnSync.cpp#L323) – 32 bits ok, same cast
 - [ ] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
-- [ ] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1264](../src/ArnSync.cpp#L1264)
-- [ ] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:468](../src/ArnServer.cpp#L468)
+- [x] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1794](../src/ArnSync.cpp#L1794) – no change, receiver checks
+- [x] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296) – no change, not needed
 - [ ] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
-- [ ] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:462](../src/ArnM.cpp#L462)
+- [x] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:479](../src/ArnM.cpp#L479)
 - [ ] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
 - [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
 - [ ] **L9** `ArnClientPrivate` destructor deletes the socket before ArnSync – [src/ArnClient.cpp:147](../src/ArnClient.cpp#L147)
@@ -359,9 +359,11 @@ argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 
 ### L3 – Unprivileged `message`
 [src/ArnSync.cpp:1264-1272](../src/ArnSync.cpp#L1264): chat and abort-kill messages are accepted before login. Require `_state == Normal` or a privilege, at least on the server side.
+**Done:** no change. `ArnServerRemoteSession::onMessageReceived()` already ignores chat and abort-kill without Read/Write, which a session doesn't have before login. The raw `ArnServerSession::messageReceived` signal is for the application, which checks `getAllow()` itself. A client must accept messages before login (e.g. the server's deny message).
 
 ### L4 – Server accept loop and limits
 [src/ArnServer.cpp:468-489](../src/ArnServer.cpp#L468): loop `while (hasPendingConnections())`. Consider a configurable max session count.
+**Done:** no change. Qt emits `newConnection()` once per accepted socket (`QTcpServerPrivate::readNotification`), so each signal has exactly one pending connection and no loop is needed. A max session count is not wanted now.
 
 ### L5 – ArnM singleton lifetime
 [src/ArnM.cpp:1049-1054](../src/ArnM.cpp#L1049), [:146](../src/ArnM.cpp#L146), [:389](../src/ArnM.cpp#L389):
@@ -373,6 +375,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 
 ### L6 – Inconsistent `setValue` sync mode
 [src/ArnM.cpp:462-471](../src/ArnM.cpp#L462): only the `QString` overload calls `addSyncMode(Master)`. Make all overloads consistent, or document why only strings do this.
+**Done:** all overloads (`int`, `ARNREAL`, `QByteArray`, `QVariant`, and through them `const char*` and `loadFromFile`) now set Master, like `QString`. A client value set this way now wins at sync over the server's value.
 
 ### L7 – ZeroConf TXT length
 [src/ArnZeroConf.cpp:230-238](../src/ArnZeroConf.cpp#L230): entries over 255 bytes get a wrapped length byte and a corrupt record. Reject or truncate with a warning. [:220-221](../src/ArnZeroConf.cpp#L220): a TXT entry without `=` becomes key = value = whole entry.
