@@ -371,6 +371,18 @@ public:
      */
     QByteArray  arnExport()  const;
 
+    //! Decode the export code of a data blob from arnExport()
+    /*! A blob starting with an export code (below 32) gives that code and the data
+     *  after it. Normal printable (or empty) data gives Arn::ExportCode::String and
+     *  the data unchanged.
+     *  \param[in] indata is the data blob
+     *  \param[out] code is the Arn::ExportCode
+     *  \param[out] outRaw is the data without export code
+     *  \see arnExport()
+     *  \see arnImport()
+     */
+    static void  arnExportDecode( const QByteArray& indata, quint8& code, QByteArray& outRaw);
+
     /*! \return Convert _Arn Data Object_ to an _integer_
      *  \param[out] isOk If not 0 when a conversion error occurs, *isOk is set to false,
      *                   otherwise *isOk is set to true.

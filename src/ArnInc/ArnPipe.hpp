@@ -130,6 +130,8 @@ public:
      *  > // We want message with equal function name to overwrite   <Br>
      *  > ARN_RegExp rx("^" + funcName + "\\b");      <Br>
      *  > _pipe->setValueOverwrite( message, rx);  <Br>
+     *  The regexp is also used by the other side of the connection. Only use the regexp
+     *  subset common for Qt4/5/6, the other side refuses complex regexps.
      *  \param[in] value to be assigned
      *  \param[in] rx is regexp to be matched with items in send queue.
      *  \see \ref gen_pipeAntiCongest

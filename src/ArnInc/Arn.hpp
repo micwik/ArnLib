@@ -97,6 +97,17 @@ namespace Arn {
     //! Upper bound for the highest received line size (1 GB)
     const int  receiveLineMaxLimit = 1 << 30;
 
+    //! Default highest number of queued pipe records per connection
+    /*! \see ArnServer::setPipeQueueMax()
+     *  \see ArnClient::setPipeQueueMax()
+     */
+    const int  pipeQueueMaxDefault = 100000;
+
+    //! Highest length of an anti congest regexp received from the peer
+    /*! \see ArnPipe::setValueOverwrite()
+     */
+    const int  remoteRegexMaxLen = 256;
+
     extern const QString  pathLocal;
     extern const QString  pathLocalSys;
     extern const QString  pathDiscover;

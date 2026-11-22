@@ -195,6 +195,8 @@ ArnM::ArnM()
     _errTextTab[ ArnError::SecurityVerRefused] = QString(tr("Security version not accepted"));
     _errTextTab[ ArnError::RecTooLong]      = QString(tr("Received line too long"));
     _errTextTab[ ArnError::ThreadMainWait]  = QString(tr("Waiting long for main thread"));
+    _errTextTab[ ArnError::RemoteRegexRefused]  = QString(tr("Remote regexp refused"));
+    _errTextTab[ ArnError::PipeQueueOverflow]   = QString(tr("Pipe queue overflow"));
 
     if (Arn::debugSizes) {
         qDebug() << "====== Arn Sizes ======";

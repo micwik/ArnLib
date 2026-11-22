@@ -286,6 +286,25 @@ public:
      */
     int  receiveLineMax()  const;
 
+    //! Set the highest number of queued pipe records for each session
+    /*! Pipe values (and other records like events and deletes) are queued while waiting
+     *  to be sent to a client. When the client is slow, the queue grows.
+     *  When the queue is full, the oldest record is dropped and the error is logged
+     *  (ArnError::PipeQueueOverflow), once until the queue has been empty.
+     *  Only new sessions get a changed value.
+     *
+     *  Default is Arn::pipeQueueMaxDefault (100000). Lowest value is 1.
+     *  \param[in] count is the highest number of queued pipe records.
+     *  \see ArnClient::setPipeQueueMax()
+     */
+    void  setPipeQueueMax( int count);
+
+    //! Get the highest number of queued pipe records for each session
+    /*! \return the highest number of queued pipe records.
+     *  \see setPipeQueueMax()
+     */
+    int  pipeQueueMax()  const;
+
     //! Set an own (unique) server certificate instead of the built-in certificate
     /*! An own certificate makes security version 2 protect against man in the middle
      *  attacks: the login of each client is bound to the certificate, so a man in the

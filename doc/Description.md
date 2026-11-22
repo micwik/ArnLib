@@ -215,6 +215,20 @@ A regular expression is needed to identify "equal" _async messages_, that can be
 in the send queue. If _async messages_ are repeatedly assigned to a pipe by
 ArnPipe::setValueOverwrite(), the send queue will then not grow.
 
+The regular expression is matched with the value as assigned (without export code). It is
+also sent to the other side, which uses it for its own send queue (e.g. an ArnServer passing
+the message on to other clients). The other side may use another regexp engine (QRegExp in
+Qt4/5, PCRE in Qt6), so only use the common subset: literal text, escapes, `^`, `$`, `\b`,
+character classes, `.`, `*`, `+`, `?`, `{n,m}` and groups.
+To avoid regexps that take very long to match, a regexp from the other side is not used
+(the message is queued as normal, without overwrite) when it is longer than
+Arn::remoteRegexMaxLen, has a repeated group containing a repetition or `|` (e.g. `(a+)+`),
+a backreference or more than 2 unlimited repetitions. This is logged as
+ArnError::RemoteRegexRefused.
+
+The send queue is also limited, see ArnClient::setPipeQueueMax() and
+ArnServer::setPipeQueueMax().
+
 All other _messages_ will be normally assigned to the pipe. But these _messages_ will only be
 assigned when normal data flow is present. Typically there is some expected _feedback message_
 from the receiving part to block uncontrolled assignment from one side of the pipe.

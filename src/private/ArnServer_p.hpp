@@ -75,6 +75,7 @@ private:
     Arn::EncryptPolicy  _encryptPol;
     int  _securityVerMin;
     int  _receiveLineMax;
+    int  _pipeQueueMax;
     QSslCertificate  _sslCert;  // Own server certificate, null for built-in
     QSslKey  _sslKey;
 };

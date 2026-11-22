@@ -426,6 +426,25 @@ public:
      */
     int  receiveLineMax()  const;
 
+    //! Set the highest number of queued pipe records
+    /*! Pipe values (and other records like events and deletes) are queued while waiting
+     *  to be sent. When the server is slow or the connection is down, the queue grows.
+     *  When the queue is full, the oldest record is dropped and the error is logged
+     *  (ArnError::PipeQueueOverflow), once until the queue has been empty.
+     *  Use ArnPipe::setValueOverwrite() to keep recurring messages from filling the queue.
+     *
+     *  Default is Arn::pipeQueueMaxDefault (100000). Lowest value is 1.
+     *  \param[in] count is the highest number of queued pipe records.
+     *  \see ArnServer::setPipeQueueMax()
+     */
+    void  setPipeQueueMax( int count);
+
+    //! Get the highest number of queued pipe records
+    /*! \return the highest number of queued pipe records.
+     *  \see setPipeQueueMax()
+     */
+    int  pipeQueueMax()  const;
+
     //! Generate a hashed password from clear text password
     /*! \param[in] password is the clear text password.
      *  \return the hashed password, e.g "{A5ha62Aug}"

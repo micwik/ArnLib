@@ -70,6 +70,8 @@ public:
         SecurityVerRefused,
         RecTooLong,
         ThreadMainWait,
+        RemoteRegexRefused,
+        PipeQueueOverflow,
         Err_N   // Last (number of error codes)
     };
     MQ_DECLARE_ENUMTXT( ArnError)

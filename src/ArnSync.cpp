@@ -87,6 +87,9 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _loginKeyRounds    = Arn::loginKeyRoundsDefault;
     _loginKeyRoundsMin = Arn::loginKeyRoundsDefault;
     _receiveLineMax    = Arn::receiveLineMaxDefault;
+    _pipeQueueMax      = Arn::pipeQueueMaxDefault;
+    _isPipeQueueOverflow = false;
+    _isRemoteRegexWarned = false;
     _isPeerVerified   = false;
     _hasLocalCert     = false;
     _trafficIn        = 0;
@@ -550,6 +553,111 @@ void  ArnSync::setReceiveLineMax( int size)
 }
 
 
+int  ArnSync::pipeQueueMax()  const
+{
+    return _pipeQueueMax;
+}
+
+
+void  ArnSync::setPipeQueueMax( int count)
+{
+    _pipeQueueMax = qMax( 1, count);
+}
+
+
+//// Check that an anti congest regexp from the peer can't take excessive time to match
+/// Refused: too long, quantified group containing a quantifier or alternation (e.g. "(a+)+",
+/// "(a|aa)*"), backreference, more than 2 unbounded quantifiers or not valid.
+bool  ArnSync::isRemoteRegexSafe( const QByteArray& pattern)
+{
+    if (pattern.size() > Arn::remoteRegexMaxLen)  return false;
+
+    QList<bool>  groupHasRep;  // Stack of open groups, true if group contains quantifier or '|'
+    bool  isLastGroupEnd  = false;
+    bool  lastGroupHasRep = false;
+    int  unboundedCount = 0;
+    int  n = pattern.size();
+    for (int i = 0; i < n; ++i) {
+        char  c = pattern.at( i);
+        bool  isGroupEnd = false;
+        bool  isQuant    = false;
+        bool  isUnbound  = false;
+        switch (c) {
+        case '\\':
+            if (i + 1 < n) {
+                char  e = pattern.at( i + 1);
+                if ((e >= '1') && (e <= '9'))  return false;  // Backreference
+                ++i;
+            }
+            break;
+        case '[':  // Character class, skip to its end
+            ++i;
+            if ((i < n) && (pattern.at( i) == '^'))  ++i;
+            if ((i < n) && (pattern.at( i) == ']'))  ++i;  // Leading ']' is literal
+            while ((i < n) && (pattern.at( i) != ']')) {
+                if (pattern.at( i) == '\\')  ++i;
+                ++i;
+            }
+            if (i >= n)  return false;  // Not terminated
+            break;
+        case '(':
+            groupHasRep += false;
+            if ((i + 1 < n) && (pattern.at( i + 1) == '?'))  ++i;  // Group modifier, not quantifier
+            break;
+        case ')':
+            if (groupHasRep.isEmpty())  return false;
+            lastGroupHasRep = groupHasRep.takeLast();
+            if (lastGroupHasRep && !groupHasRep.isEmpty())
+                groupHasRep.last() = true;  // Inner repetition is also in the parent group
+            isGroupEnd = true;
+            break;
+        case '|':
+            if (!groupHasRep.isEmpty())
+                groupHasRep.last() = true;
+            break;
+        case '*':
+        case '+':
+            isQuant   = true;
+            isUnbound = true;
+            break;
+        case '?':
+            isQuant = true;
+            break;
+        case '{': {
+            int  end = pattern.indexOf('}', i);
+            if (end < 0)  break;  // Literal '{'
+            QByteArray  q = pattern.mid( i + 1, end - i - 1);
+            int  comma = q.indexOf(',');
+            QByteArray  minTxt = (comma < 0) ? q : q.left( comma);
+            QByteArray  maxTxt = (comma < 0) ? QByteArray() : q.mid( comma + 1);
+            bool  isOkMin = false;
+            bool  isOkMax = maxTxt.isEmpty();
+            minTxt.toInt( &isOkMin);
+            if (!isOkMax)  maxTxt.toInt( &isOkMax);
+            if (!isOkMin || !isOkMax)  break;  // Not a quantifier, literal '{'
+            isQuant   = true;
+            isUnbound = (comma >= 0) && maxTxt.isEmpty();
+            i = end;
+            break;
+        }
+        default:;
+        }
+        if (isQuant) {
+            if (isLastGroupEnd && lastGroupHasRep)  return false;  // Nested repetition
+            if (isUnbound && (++unboundedCount > 2))  return false;
+            if (!groupHasRep.isEmpty())
+                groupHasRep.last() = true;
+            if ((i + 1 < n) && ((pattern.at( i + 1) == '?') || (pattern.at( i + 1) == '+')))
+                ++i;  // Lazy or possessive modifier
+        }
+        isLastGroupEnd = isGroupEnd;
+    }
+    if (!groupHasRep.isEmpty())  return false;  // Not closed group
+
+    return ARN_RegExp( QString::fromUtf8( pattern.constData(), pattern.size())).isValid();
+}
+
+
 int  ArnSync::securityVer()  const
 {
     return _useSecurityVer;
@@ -645,6 +753,7 @@ void  ArnSync::clearAllQueues()
     //// Clear pipe queue
     _fluxRecPool += _fluxPipeQueue;
     _fluxPipeQueue.clear();
+    _isPipeQueueOverflow = false;
 }
 
 
@@ -1462,9 +1571,22 @@ uint  ArnSync::doCommandFlux()
 
     ArnLinkHandle  handleData;
     handleData.flags().set( ArnLinkHandle::Flags::FromRemote);
-    if (!nqrx.isEmpty())
-        handleData.add( ArnLinkHandle::QueueFindRegexp,
-                        QVariant( ARN_RegExp( QString::fromUtf8( nqrx.constData(), nqrx.size()))));
+    if (!nqrx.isEmpty()) {
+        if (nqrx != _rxCachePattern) {  // Not the last used pattern, check and compile
+            _rxCachePattern = nqrx;
+            _rxCache = isRemoteRegexSafe( nqrx)
+                     ? QVariant( ARN_RegExp( QString::fromUtf8( nqrx.constData(), nqrx.size())))
+                     : QVariant();
+        }
+        if (_rxCache.isValid()) {
+            handleData.add( ArnLinkHandle::QueueFindRegexp, _rxCache);
+        }
+        else if (!_isRemoteRegexWarned) {  // Value is still used, but without overwrite
+            _isRemoteRegexWarned = true;
+            ArnM::errorLog( QString(tr("Remote overwrite regexp not used, pattern=")) +
+                            QString::fromUtf8( nqrx.left( 80).constData()), ArnError::RemoteRegexRefused);
+        }
+    }
     if (!seq.isEmpty())
         handleData.add( ArnLinkHandle::SeqNo,
                         QVariant( seq.toInt()));
@@ -1856,6 +1978,7 @@ void  ArnSync::connected()
     _useSecurityVer       = 1;
     _needEncrypted    = false;
     _isPeerVerified   = false;
+    _isRemoteRegexWarned = false;
     _dataRemain.clear();  // No leftover partial line from the previous connection
     _dataScanPos      = 0;
 
@@ -2129,6 +2252,7 @@ void  ArnSync::addToFluxQue( const ArnLinkHandle& handleData, const QByteArray* 
 
         FluxRec*  fluxRec = getFreeFluxRec();
         fluxRec->xString += makeFluxString( itemNet, handleData, valueData);
+        fluxRec->pipeNetId = itemNet->netId();
         itemNet->resetDirtyValue();
 
         if (handleData.has( ArnLinkHandle::QueueFindRegexp)) {
@@ -2137,9 +2261,16 @@ void  ArnSync::addToFluxQue( const ArnLinkHandle& handleData, const QByteArray* 
             int i;
             for (i = 0; i < _fluxPipeQueue.size(); ++i) {
                 FluxRec*&  fluxRecQ = _fluxPipeQueue[i];
-                _syncMap.fromXString( fluxRecQ->xString);
-                QString  fluxDataStrQ = _syncMap.valueString("data");
-                if (rx.indexIn( fluxDataStrQ) >= 0) {  // Match
+                if (fluxRecQ->pipeNetId != fluxRec->pipeNetId)  continue;  // Only same pipe
+                if (!fluxRecQ->hasData) {  // Extract data once, match the value without export code
+                    _syncMap.fromXString( fluxRecQ->xString);
+                    quint8  code;
+                    QByteArray  raw;
+                    ArnBasicItem::arnExportDecode( _syncMap.value("data"), code, raw);
+                    fluxRecQ->data    = QString::fromUtf8( raw.constData(), raw.size());
+                    fluxRecQ->hasData = true;
+                }
+                if (rx.indexIn( fluxRecQ->data) >= 0) {  // Match
                     // qDebug() << "AddFluxQueue Pipe QOW match: old:"
                     //          << fluxRecQ->xString << "  new:" << fluxRec->xString;
                     _fluxRecPool += fluxRecQ;  // Free item to be replaced
@@ -2151,13 +2282,13 @@ void  ArnSync::addToFluxQue( const ArnLinkHandle& handleData, const QByteArray* 
             if (i >= 0) {  // No match
                 // qDebug() << "AddFluxQueue Pipe QOW nomatch:"
                 //          << fluxRec->xString;
-                _fluxPipeQueue.enqueue( fluxRec);
+                enqueuePipe( fluxRec);
             }
         }
         else {  // Normal Pipe
             // qDebug() << "AddFluxQueue Pipe:"
             //          << fluxRec->xString;
-            _fluxPipeQueue.enqueue( fluxRec);
+            enqueuePipe( fluxRec);
         }
     }
     else {  // Normal Item
@@ -2197,7 +2328,7 @@ void  ArnSync::eventToFluxQue( uint netId, int type, const QByteArray& data)
     _syncMap.add("type", typeStr);
     _syncMap.add("data", data);
     fluxRec->xString += _syncMap.toXString();
-    _fluxPipeQueue.enqueue( fluxRec);
+    enqueuePipe( fluxRec);
 
     if (!_isSending) {
         sendNext();
@@ -2220,7 +2351,7 @@ void  ArnSync::atomicOpToFluxQue( int op, const QVariant& arg1, const QVariant& 
     if (!arg2.isNull())
         _syncMap.add("a2", arg2.toString());
     fluxRec->xString += _syncMap.toXString();
-    _fluxPipeQueue.enqueue( fluxRec);
+    enqueuePipe( fluxRec);
 
     if (!_isSending) {
         sendNext();
@@ -2244,7 +2375,7 @@ void  ArnSync::destroyToFluxQue( ArnItemNet* itemNet)
     _syncMap.add(ARNRECNAME, isGlobal ? delCmd : "nosync")
             .add("id", QByteArray::number( itemNet->netId()));
     fluxRec->xString += _syncMap.toXString();
-    _fluxPipeQueue.enqueue( fluxRec);
+    enqueuePipe( fluxRec);
 
     if (!_isSending) {
         sendNext();
@@ -2263,9 +2394,27 @@ ArnSync::FluxRec*  ArnSync::getFreeFluxRec()
         fluxRec = _fluxRecPool.takeLast();
     }
     fluxRec->xString.resize(0);
-    fluxRec->queueNum = ++_queueNumCount;
+    fluxRec->queueNum  = ++_queueNumCount;
+    fluxRec->pipeNetId = 0;
+    fluxRec->hasData   = false;
+    fluxRec->data.clear();
 
     return fluxRec;
+}
+
+
+//// Add to pipe queue, the oldest records are dropped when the queue is full
+void  ArnSync::enqueuePipe( FluxRec* fluxRec)
+{
+    while (_fluxPipeQueue.size() >= _pipeQueueMax) {
+        _fluxRecPool += _fluxPipeQueue.dequeue();
+        if (!_isPipeQueueOverflow) {  // Log once until the queue has been empty
+            _isPipeQueueOverflow = true;
+            ArnM::errorLog( QString(tr("Pipe queue full, dropping oldest, max=")) +
+                            QString::number( _pipeQueueMax), ArnError::PipeQueueOverflow);
+        }
+    }
+    _fluxPipeQueue.enqueue( fluxRec);
 }
 
 
@@ -2335,6 +2484,8 @@ void  ArnSync::sendNext()
 
                     FluxRec*  fluxRec = _fluxPipeQueue.dequeue();
                     _fluxRecPool += fluxRec;
+                    if (_fluxPipeQueue.isEmpty())
+                        _isPipeQueueOverflow = false;
                     send( fluxRec->xString);
                     break;
                 }

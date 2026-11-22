@@ -47,6 +47,10 @@
   #define ARN_ModeRecursiveMutex
   #define ARN_SIZETYPE  qsizetype
 
+//! QRegExp like api for QRegularExpression
+/*! indexIn() stores the match used by cap(), as QRegExp does. An instance must not be
+ *  shared between threads when matching.
+ */
 class ARNLIBSHARED_EXPORT ArnRegExp : public QRegularExpression
 {
 public:

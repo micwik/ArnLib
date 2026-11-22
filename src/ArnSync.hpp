@@ -146,6 +146,8 @@ public:
     void  setLoginKeyRoundsMin( int rounds);
     int  receiveLineMax()  const;
     void  setReceiveLineMax( int size);
+    int  pipeQueueMax()  const;
+    void  setPipeQueueMax( int count);
     int  securityVer()  const;
     bool  isPeerVerified()  const;
     void  setSessionHandler( void* sessionHandler);
@@ -187,7 +189,12 @@ private:
     struct FluxRec {
         QByteArray  xString;
         quint32  queueNum;
+        uint  pipeNetId;  // NetId of the pipe for a pipe flux, 0 = other record (event, delete ...)
+        bool  hasData;    // True when data below is extracted from xString
+        QString  data;    // Pipe flux data, used for overwrite matching
     };
+
+    static bool  isRemoteRegexSafe( const QByteArray& pattern);
 
     void  doInfoInternal( int infoType, const QByteArray& data = QByteArray());
     void  startLogin();
@@ -211,6 +218,7 @@ private:
     void  eventToFluxQue( uint netId, int type, const QByteArray& data);
     void  atomicOpToFluxQue( int op, const QVariant& arg1, const QVariant& arg2, const ArnItemNet* itemNet);
     void  destroyToFluxQue( ArnItemNet* itemNet);
+    void  enqueuePipe( FluxRec* fluxRec);
     void  removeItemNetRefs( ArnItemNet* itemNet);
     void  closeFinal();
     void  clearNonPipeQueues();
@@ -271,6 +279,11 @@ private:
 
     QList<FluxRec*>  _fluxRecPool;
     QQueue<FluxRec*>  _fluxPipeQueue;
+    int  _pipeQueueMax;           // Highest number of records in _fluxPipeQueue
+    bool  _isPipeQueueOverflow;   // Records dropped since the queue was last empty
+    bool  _isRemoteRegexWarned;   // Refused remote overwrite regex is logged once per connection
+    QByteArray  _rxCachePattern;  // Last received remote overwrite regex pattern
+    QVariant  _rxCache;           // Compiled _rxCachePattern
     QQueue<ArnItemNet*>  _fluxItemQueue;
 
     QQueue<ArnItemNet*>  _syncQueue;

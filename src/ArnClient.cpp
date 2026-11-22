@@ -632,6 +632,22 @@ void  ArnClient::setReceiveLineMax( int size)
 }
 
 
+int  ArnClient::pipeQueueMax()  const
+{
+    Q_D(const ArnClient);
+
+    return d->_arnNetSync->pipeQueueMax();
+}
+
+
+void  ArnClient::setPipeQueueMax( int count)
+{
+    Q_D(ArnClient);
+
+    d->_arnNetSync->setPipeQueueMax( count);
+}
+
+
 QString  ArnClient::passwordHash( const QString& password)
 {
     return ArnSyncLogin::passwordHash( password);

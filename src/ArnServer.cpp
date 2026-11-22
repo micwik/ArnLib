@@ -70,6 +70,7 @@ ArnServerSession::ArnServerSession( QSslSocket* socket, ArnServer* arnServer)
     // No login (noLoginNets) works as before, the security version minimum only guards login
     _arnNetSync->setSecurityVerMin( isDemandLogin ? _arnServer->securityVerMinUsed() : 1);
     _arnNetSync->setReceiveLineMax( _arnServer->receiveLineMax());
+    _arnNetSync->setPipeQueueMax( _arnServer->pipeQueueMax());
     if (_arnServer->hasOwnCertificate())
         _arnNetSync->setSslCertificate( _arnServer->sslCertificate(), _arnServer->sslPrivateKey());
     // qDebug() << "ArnServerNetSync new session: remoteAddr=" << remoteAddr.toString()
@@ -203,6 +204,7 @@ ArnServerPrivate::ArnServerPrivate( ArnServer::Type serverType)
     _encryptPol      = Arn::EncryptPolicy::PreferNo;
     _securityVerMin   = 1;
     _receiveLineMax   = Arn::receiveLineMaxDefault;
+    _pipeQueueMax     = Arn::pipeQueueMaxDefault;
 }
 
 
@@ -478,6 +480,22 @@ int  ArnServer::receiveLineMax()  const
     Q_D(const ArnServer);
 
     return d->_receiveLineMax;
+}
+
+
+void  ArnServer::setPipeQueueMax( int count)
+{
+    Q_D(ArnServer);
+
+    d->_pipeQueueMax = qMax( 1, count);
+}
+
+
+int  ArnServer::pipeQueueMax()  const
+{
+    Q_D(const ArnServer);
+
+    return d->_pipeQueueMax;
 }
 
 

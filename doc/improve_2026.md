@@ -34,7 +34,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
 - [x] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
 - [x] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
-- [ ] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
+- [x] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
 - [ ] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
 - [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
@@ -297,6 +297,13 @@ Line 758 also skips spaces without checking `startPos < size`.
 - `ArnRegExp::indexIn` stores its match in a `mutable` member, so a shared instance is not thread-safe.
 
 **Fix:** a length limit for the pattern, caching the compiled regex, a max queue length (drop oldest + log), and a parsed data cache in `FluxRec`. Document the supported regex subset.
+**Done:**
+- **Remote pattern:** refused (no overwrite, value still delivered, `ArnError::RemoteRegexRefused` logged once per connection) when it is longer than `Arn::remoteRegexMaxLen` (256), has a quantified group containing a quantifier or `|`, a backreference, more than 2 unbounded quantifiers, or is invalid. The last compiled pattern is cached per session.
+- **Same pipe only:** found while testing, the scan matched records of any pipe and any type (event, delete) in the shared `_fluxPipeQueue`. `FluxRec::pipeNetId` now limits it to the same pipe.
+- **Export code:** also found, since a7552fa (2013) the scan matched the exported value with its leading export code (`\x03` for QByteArray), so anchored patterns like ArnRpc `Invoke::NoQueue` (`"^" + funcName + "\\b"`) never matched. New `ArnBasicItem::arnExportDecode()` (also used by `arnImport()`) gives the value without export code.
+- **O(n²):** each record's data is extracted at most once (`FluxRec::data`).
+- **Queue limit:** `ArnServer/ArnClient::setPipeQueueMax()`, default `Arn::pipeQueueMaxDefault` (100000). When full, the oldest record is dropped and `ArnError::PipeQueueOverflow` is logged once until the queue has been empty.
+- **Docs:** regex subset and limits in `doc/Description.md` (Pipe anti congest) and `ArnPipe::setValueOverwrite()`, `ArnRegExp` thread note.
 
 ### M9 – Untrusted deserialization
 **Where:** [src/ArnBasicItem.cpp:523-600](../src/ArnBasicItem.cpp#L523), [src/ArnRpc.cpp:821-839](../src/ArnRpc.cpp#L821), [:1179-1201](../src/ArnRpc.cpp#L1179)
