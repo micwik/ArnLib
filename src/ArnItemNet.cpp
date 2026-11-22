@@ -43,6 +43,7 @@
 void  ArnItemNet::init()
 {
     _netId      = 0;
+    _queueNum   = 0;
     _dirty      = false;
     _dirtyMode  = false;
     _disable    = false;
@@ -226,13 +227,13 @@ void  ArnItemNet::setMonitor( bool isMonitor)
 }
 
 
-void  ArnItemNet::setQueueNum( int num)
+void  ArnItemNet::setQueueNum( quint32 num)
 {
     _queueNum = num;
 }
 
 
-int  ArnItemNet::queueNum()  const
+quint32  ArnItemNet::queueNum()  const
 {
     return _queueNum;
 }

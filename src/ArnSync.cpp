@@ -52,6 +52,7 @@
 #include <QStringList>
 #include <QDebug>
 #include <limits.h>
+#include <limits>
 
 #define ARNSYNCVER  "5.0"
 
@@ -2280,12 +2281,14 @@ void  ArnSync::sendNext()
             if (isSent)  break;
         }
         else {  // Flux queues - send entity with lowest queue number
-            int  itemQueueNum = _fluxItemQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxItemQueue.head()->queueNum();
-            int  pipeQueueNum = _fluxPipeQueue.isEmpty() ? _queueNumDone + MAX_BIG_INT : _fluxPipeQueue.head()->queueNum;
-            int  itemQueueRel = itemQueueNum - _queueNumDone;
-            int  pipeQueueRel = pipeQueueNum - _queueNumDone;
+            const qint32  relEmpty = std::numeric_limits<qint32>::max();  // Distance for an empty queue
+            quint32  itemQueueNum = _fluxItemQueue.isEmpty() ? _queueNumDone + relEmpty : _fluxItemQueue.head()->queueNum();
+            quint32  pipeQueueNum = _fluxPipeQueue.isEmpty() ? _queueNumDone + relEmpty : _fluxPipeQueue.head()->queueNum;
+            // Unsigned wrap-safe, signed distance from last sent (negative = queued before last sent)
+            qint32  itemQueueRel = qint32( itemQueueNum - _queueNumDone);
+            qint32  pipeQueueRel = qint32( pipeQueueNum - _queueNumDone);
 
-            if ((itemQueueRel < MAX_BIG_INT) || (pipeQueueRel < MAX_BIG_INT)) { // At least 1 flux queue not empty
+            if ((itemQueueRel < relEmpty) || (pipeQueueRel < relEmpty)) { // At least 1 flux queue not empty
                 if (itemQueueRel < pipeQueueRel) {  // Item flux queue
                     _queueNumDone = itemQueueNum;
 

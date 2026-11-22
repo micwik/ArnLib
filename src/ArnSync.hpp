@@ -46,7 +46,6 @@
 #include <QSslKey>
 
 #define ARNRECNAME  ""
-#define MAX_BIG_INT  ( INT_MAX/2 )  // TODO: check if this can cause an over/underflow
 
 class QSslSocket;
 class ArnSyncLogin;
@@ -187,7 +186,7 @@ private slots:
 private:
     struct FluxRec {
         QByteArray  xString;
-        int  queueNum;
+        quint32  queueNum;
     };
 
     void  doInfoInternal( int infoType, const QByteArray& data = QByteArray());
@@ -279,8 +278,8 @@ private:
 
     State  _state;
     InfoType  _curInfoType;
-    int  _queueNumCount;
-    int  _queueNumDone;
+    quint32  _queueNumCount;  // Wraps, used relative to _queueNumDone
+    quint32  _queueNumDone;   // Queue number of last sent flux
     bool  _isConnectStarted;
     bool  _isConnected;
     bool  _isSending;

@@ -31,7 +31,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M2** Mount-point pointer into a `QList` dangles on Qt6 – [src/ArnClient.cpp:431](../src/ArnClient.cpp#L431)
 - [x] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
 - [x] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
-- [ ] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
+- [x] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
 - [ ] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
 - [ ] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
 - [ ] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
@@ -267,6 +267,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.hpp:47](../src/ArnSync.hpp#L47), [:177](../src/ArnSync.hpp#L177), [:253-254](../src/ArnSync.hpp#L253), [src/ArnSync.cpp:1736](../src/ArnSync.cpp#L1736), [:1825](../src/ArnSync.cpp#L1825), [:1876-1879](../src/ArnSync.cpp#L1876), [src/ArnItemNet.hpp:115](../src/ArnItemNet.hpp#L115)
 **Problem:** `int` counters are incremented forever. Signed overflow, and `_queueNumDone + MAX_BIG_INT`, are undefined behaviour after about 2^31 messages on a long-lived connection.
 **Fix:** use `quint32` for all queue numbers and compare with `qint32(a - b)` (wrap-safe), or `quint64`.
+**Done:** queue numbers are `quint32` (`_queueNumCount`, `_queueNumDone`, `FluxRec::queueNum`, `ArnItemNet::_queueNum`, now initialized). `sendNext()` keeps its structure: an empty queue gets `_queueNumDone + relEmpty` (unsigned, wraps safely) and the distance is `qint32(num - _queueNumDone)`. `MAX_BIG_INT` is replaced by `std::numeric_limits<qint32>::max()`.
 
 ### M6 – Persist I/O errors ignored
 **Where:** [src/ArnPersist.cpp:290](../src/ArnPersist.cpp#L290), [:440](../src/ArnPersist.cpp#L440), [:947](../src/ArnPersist.cpp#L947), [:666](../src/ArnPersist.cpp#L666)
