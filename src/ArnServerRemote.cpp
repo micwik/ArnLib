@@ -353,13 +353,19 @@ void  ArnServerRemote::onNewSession()
 {
     Q_D(ArnServerRemote);
 
+    Q_ASSERT(d->_arnServer);
+    ArnServerSession*  serverSession = d->_arnServer->getSession();
+    if (!serverSession) {  // Only valid during a direct newSession() signal
+        ArnM::errorLog( QString(tr("ServerRemote: no new session, must be in same thread as ArnServer")),
+                        ArnError::Undef);
+        return;
+    }
+
     ++d->_sessionCount;
     d->_arnSessionCount = d->_sessionCount;
     ++d->_sessionNum;
     d->_arnSessionNum = d->_sessionNum;
 
-    Q_ASSERT(d->_arnServer);
-    ArnServerSession*  serverSession = d->_arnServer->getSession();
     new ArnServerRemoteSession( serverSession, this);
 
     connect( serverSession, SIGNAL(destroyed(QObject*)), SLOT(onDelSession(QObject*)));
