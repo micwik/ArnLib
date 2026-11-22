@@ -36,7 +36,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
 - [x] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
 - [x] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
-- [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
+- [x] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
 - [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
 - [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
 - [ ] **M13** `ArnServer::getSession()` is null outside a direct `newSession()` signal; `ArnServerRemote` dereferences it unchecked – [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362)
@@ -320,6 +320,11 @@ Line 758 also skips spaces without checking `startPos < size`.
 - `setBits`/`addValue` read `_twin` and `_twin->_isAtomicOpProvider` unlocked.
 
 **Fix:** correct the loop, and take the lock (or use `twinLink()`) in those readers.
+**Done:**
+- **`setThreaded()`:** the loop now walks `link->_parent`, so all links up to the root get a mutex.
+- **`isBiDirMode()`:** uses `twinLink()`, a locked read.
+- **`getMode()`:** the order is correct. `isSaveMode()` locks the value link's own mutex, so calling it while holding the lock would self-deadlock (non-recursive `QMutex`).
+- **No locking added in `setValue`/`setBits`/`addValue`:** `_twin` is set once in `ArnM::addTwin` with both links locked and is then stable until destruction (documented at the member), and `_isAtomicOpProvider` is set at setup.
 
 ### M11 – `noLoginNets` localhost over IPv4
 **Where:** [src/ArnServer.cpp:343-372](../src/ArnServer.cpp#L343)

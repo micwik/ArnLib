@@ -885,7 +885,7 @@ Arn::ObjectMode  ArnLink::getMode()
 
 bool  ArnLink::isBiDirMode()
 {
-    return _twin != arnNullptr;   // Having a twin is bidirectional mode
+    return twinLink() != arnNullptr;   // Having a twin is bidirectional mode
 }
 
 
@@ -977,7 +977,7 @@ void  ArnLink::setThreaded()
     // All links (folders) in direction to root must be threaded due to ArnEvents.
     do {
         link->_mutex = new QMutex;
-        link = _parent;
+        link = link->_parent;
     } while( link && !link->_mutex);
 }
 

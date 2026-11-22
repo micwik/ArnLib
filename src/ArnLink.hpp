@@ -147,7 +147,8 @@ protected:
     void  unlock();
     static QObject*  arnM( QObject* inArnM = arnNullptr);
 
-    ArnLink*  _twin;   // Used for bidirectional functionality
+    ArnLink*  _twin;   // Used for bidirectional functionality. Set once (ArnM::addTwin,
+                       // both locked), then stable until destruction, read without lock
 
 private:
     void  resetHave();
