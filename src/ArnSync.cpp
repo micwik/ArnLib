@@ -320,7 +320,7 @@ void  ArnSync::send( const QByteArray& xString)
     if (Arn::debugRecInOut)  qDebug() << "Rec-Out: " << sendString;
     sendString += "\r\n";
     _socket->write( sendString);
-    _trafficOut += quint32( sendString.size());
+    _trafficOut += uint( sendString.size());
 }
 
 

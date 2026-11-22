@@ -42,7 +42,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M13** `ArnServer::getSession()` is null outside a direct `newSession()` signal; `ArnServerRemote` dereferences it unchecked – [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362)
 
 ### Low
-- [ ] **L1** Traffic counters truncated to 32 bits – [src/ArnSync.cpp:263](../src/ArnSync.cpp#L263)
+- [x] **L1** Traffic counters add 32-bit sizes – [src/ArnSync.cpp:323](../src/ArnSync.cpp#L323) – 32 bits ok, same cast
 - [ ] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
 - [ ] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1264](../src/ArnSync.cpp#L1264)
 - [ ] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:468](../src/ArnServer.cpp#L468)
@@ -350,8 +350,9 @@ argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 **Fix (Qt4/5/6):** fetch the session first, and `if (!serverSession) return;` before the counters are updated.
 **Done:** as above, and the misuse is logged ("must be in same thread as ArnServer"). Before, the slot run outside the signal crashed with a null dereference.
 
-### L1 – Traffic counters truncated
-[src/ArnSync.cpp:263](../src/ArnSync.cpp#L263), [:609](../src/ArnSync.cpp#L609): `quint32(...)`/`uint(...)` casts into `quint64` counters. Use `quint64`.
+### L1 – Traffic counter casts
+[src/ArnSync.cpp:323](../src/ArnSync.cpp#L323), [:998](../src/ArnSync.cpp#L998): `quint32(...)`/`uint(...)` casts of the size added to the `quint64` counters.
+**Done:** both casts are now `uint()`. 32 bits are ok here: the totals are 64-bit, only the size of each single read or record is cast.
 
 ### L2 – Heartbeat timers without parent
 [src/ArnRpc.cpp:168-169](../src/ArnRpc.cpp#L168): the timers don't follow `moveToThread()`. Create them with the `ArnRpc` as parent in `init()`.
