@@ -708,11 +708,12 @@ void  ArnRpc::pipeInput( const QByteArray& data)
     }
 
     //// Start processing normal rpc function call
+    ArnRpc*  selfPtr = this;  // Must outlive invokeMethod, QArgument stores its address
     ArgInfo  argInfo[21];  // 0..9: Used args, 10..19: Default args, 20: Null arg
     int  argc = 0;
 
     if (d->_isIncludeSender) {
-        argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", this);
+        argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
         ++argc;
     }
 

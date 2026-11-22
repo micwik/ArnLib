@@ -38,7 +38,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [x] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
 - [x] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
-- [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
+- [x] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
 - [ ] **M13** `ArnServer::getSession()` is null outside a direct `newSession()` signal; `ArnServerRemote` dereferences it unchecked – [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362)
 
 ### Low
@@ -342,6 +342,7 @@ ArgInfo  argInfo[21];
 ...
 argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 ```
+**Done:** as above. Before, an IncludeSender call crashed (SIGSEGV) in a normal build, and ASAN reported stack-use-after-scope in `pipeInput`/`invokeMethod`.
 
 ### M13 – Unchecked `getSession()` in ArnServerRemote
 **Where:** [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362), the getter at [src/ArnServer.cpp:590](../src/ArnServer.cpp#L590)
