@@ -348,6 +348,14 @@ void  ArnServer::setNoLoginNets( const QStringList& noLoginNets)
     Q_D(ArnServer);
 
     d->_noLoginNets = noLoginNets;
+
+    foreach (const QString& noLoginNet, noLoginNets) {
+        if ((noLoginNet == "localhost") || (noLoginNet == "localnet") || (noLoginNet == "any"))
+            continue;
+        if (QHostAddress::parseSubnet( noLoginNet).second < 0)
+            ArnM::errorLog( QString(tr("noLoginNets entry not valid (ignored): ")) + noLoginNet,
+                            ArnError::Warning);
+    }
 }
 
 
@@ -368,7 +376,8 @@ bool  ArnServer::isDemandLoginNet( const QHostAddress& remoteAddr)  const
     foreach (const QString& noLoginNet, d->_noLoginNets) {
         bool  chkLocalHost = noLoginNet == "localhost";
         if (chkLocalHost || (noLoginNet == "localnet")) {
-            if (remoteAddrV6 == QHostAddress( QHostAddress::LocalHostIPv6))
+            if ((remoteAddrV6 == QHostAddress( QHostAddress::LocalHostIPv6))
+            ||  remoteAddrV6.isInSubnet( QHostAddress("::ffff:127.0.0.0"), 104))  // IPv4 127.0.0.0/8
                 return false;  // Localhost, ok for both localhost & localnet
 
             foreach (QNetworkInterface  interface, QNetworkInterface::allInterfaces()) {

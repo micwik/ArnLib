@@ -37,7 +37,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
 - [x] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [x] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
-- [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
+- [x] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
 - [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
 - [ ] **M13** `ArnServer::getSession()` is null outside a direct `newSession()` signal; `ArnServerRemote` dereferences it unchecked – [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362)
 
@@ -330,6 +330,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnServer.cpp:343-372](../src/ArnServer.cpp#L343)
 **Problem:** "localhost" only matches `::1`. A connection from `127.0.0.1` maps to `::ffff:127.0.0.1`, and loopback interfaces are skipped in the loop, so an IPv4 localhost client is asked to log in. Invalid subnet strings (`parseSubnet` failure) are silently ignored.
 **Fix:** also accept `QHostAddress::LocalHost` / `isLoopback()` (Qt ≥ 5.11, else compare to 127.0.0.0/8), and warn on unparsable entries in `setNoLoginNets`.
+**Done:** "localhost" and "localnet" now also match IPv4 loopback (`::ffff:127.0.0.0/104`, i.e. 127.0.0.0/8, version independent instead of `isLoopback()`). Before, both asked an IPv4 localhost client to log in. `setNoLoginNets()` logs entries that are not valid as `ArnError::Warning`; they are still ignored, so login is demanded.
 
 ### M12 – Dangling sender argument in IncludeSender mode
 **Where:** [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715), used by `invokeMethod` at [:758](../src/ArnRpc.cpp#L758)

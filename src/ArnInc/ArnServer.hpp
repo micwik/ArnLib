@@ -185,6 +185,8 @@ public:
     /*! The net can be "localhost", "localnet", "any" or a subnet using syntax from
      *  QHostAddress::parseSubnet(). The "localnet" matches direct adresses on all of the
      *  available interfaces. The "any" will effectively turn off setDemandLogin().
+     *  The "localhost" (also part of "localnet") matches IPv6 ::1 and IPv4 127.0.0.0/8.
+     *  Entries that are not valid are logged (ArnError::Warning) and ignored.
      *  \param[in] noLoginNets is the list of no login nets,
      *                         e.g ("localhost" "192.168.1.0/255.255.255.0").
      *  \see noLoginNets()
