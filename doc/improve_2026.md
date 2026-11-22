@@ -32,13 +32,14 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M3** Thread proxy wait has no predicate (spurious wakeup) and no timeout – [src/ArnM.cpp:94](../src/ArnM.cpp#L94)
 - [x] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
 - [x] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
-- [ ] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
+- [x] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
 - [ ] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
 - [ ] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
 - [ ] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
 - [ ] **M11** `noLoginNets` "localhost" doesn't match IPv4 127.0.0.1 – [src/ArnServer.cpp:352](../src/ArnServer.cpp#L352)
 - [ ] **M12** IncludeSender mode passes `invokeMethod` a dangling pointer to a temporary `this` – [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715)
+- [ ] **M13** `ArnServer::getSession()` is null outside a direct `newSession()` signal; `ArnServerRemote` dereferences it unchecked – [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362)
 
 ### Low
 - [ ] **L1** Traffic counters truncated to 32 bits – [src/ArnSync.cpp:263](../src/ArnSync.cpp#L263)
@@ -278,6 +279,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 - `Q_ASSERT(sepPos > 0)` on stored data does nothing in release builds.
 
 **Fix:** check every result, log through `ArnM::errorLog`, and skip the update.
+**Done:** `getPersistItem` logs and returns null when the item can't be opened (callers skip it). `loadFile` reads the file before touching the item, so an unreadable file keeps the live value. File saves skip write-protected files, use `QSaveFile` (Qt ≥ 5.1, direct-write fallback) or a checked `QFile` (Qt4), and log on failure. A malformed variant export is stored as binary instead of hitting `Q_ASSERT`.
 
 ### M7 – SSL setup robustness
 **Where:** [src/ArnSync.cpp:107-130](../src/ArnSync.cpp#L107), [src/ArnClient.cpp:141](../src/ArnClient.cpp#L141)
@@ -325,6 +327,11 @@ ArgInfo  argInfo[21];
 ...
 argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 ```
+
+### M13 – Unchecked `getSession()` in ArnServerRemote
+**Where:** [src/ArnServerRemote.cpp:362](../src/ArnServerRemote.cpp#L362), the getter at [src/ArnServer.cpp:590](../src/ArnServer.cpp#L590)
+**Problem:** `ArnServer::getSession()` (public, `\cond ADV`) returns `_newSession`, which is set only while `emit newSession()` runs ([src/ArnServer.cpp:630](../src/ArnServer.cpp#L630)) and is null otherwise. `ArnServerRemote::onNewSession()` uses the result without a check. If ArnServerRemote lives in another thread, the connection is queued and the slot runs after the reset. Then `ArnServerRemoteSession`'s constructor dereferences null (`_arnServerSession->socket()`), and the session counters have already been increased.
+**Fix (Qt4/5/6):** fetch the session first, and `if (!serverSession) return;` before the counters are updated.
 
 ### L1 – Traffic counters truncated
 [src/ArnSync.cpp:263](../src/ArnSync.cpp#L263), [:609](../src/ArnSync.cpp#L609): `quint32(...)`/`uint(...)` casts into `quint64` counters. Use `quint64`.

@@ -41,6 +41,9 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#if QT_VERSION >= QT_VERSION_CHECK(5, 1, 0)
+#  include <QSaveFile>
+#endif
 #include <QDateTime>
 #include <QStringList>
 #include <QDebug>
@@ -287,7 +290,11 @@ ArnItemPersist*  ArnPersist::getPersistItem( const QString& path)
     Q_D(ArnPersist);
 
     ArnItemPersist*  item = new ArnItemPersist( this);
-    item->open( path);
+    if (!item->open( path)) {
+        ArnM::errorLog( QString(tr("Persist can't open item: path=")) + path, ArnError::NotOpen);
+        delete item;
+        return arnNullptr;
+    }
     uint  linkId = item->linkId();
 
     if (d->_itemPersistMap.contains( linkId)) { // Already as persist
@@ -318,6 +325,7 @@ ArnItemPersist*  ArnPersist::setupMandatory( const QString& path, bool isMandato
 
     if (isMandatory) {
         item = getPersistItem( path);
+        if (!item)  return arnNullptr;
         item->setMandatory(true);
         if ((item->storeType() == st.DataBase) && !d->_pathPersistMap.contains( path)) {
             d->_pathPersistMap.insert( path, item->linkId());
@@ -385,6 +393,7 @@ void  ArnPersist::doArnModeChanged( const QString& path, uint linkId, Arn::Objec
     // qDebug() << "Persist modeChanged New: path=" << path << " mode=" << mode.f;
 
     ArnItemPersist*  item = getPersistItem( path);
+    if (!item)  return;
     QByteArray  data;
     int  storeId;
     if (getDbValue( path, data, storeId)) {  // path exist in db, load data
@@ -436,10 +445,30 @@ void  ArnPersist::doArnUpdate()
     {
         QString  relPath = item->path( Arn::NameF::Relative);
         // qDebug() << "Persist arnUpdate: Save to relPath=" << relPath;
-        QFile  file( d->_persistDir->absoluteFilePath( relPath));
-        file.open( QIODevice::WriteOnly);
+        QString  filePath = d->_persistDir->absoluteFilePath( relPath);
+        QFileInfo  fileInfo( filePath);
+        if (fileInfo.exists() && !fileInfo.isWritable()) {  // Write protected file is kept
+            ArnM::errorLog( QString(tr("Persist save: file not writable, path=")) + item->path() +
+                            " file=" + filePath, ArnError::Undef);
+            break;
+        }
         QByteArray  data = item->toByteArray();
-        file.write( data);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 1, 0)
+        QSaveFile  file( filePath);  // Atomic, original kept if anything fails
+        file.setDirectWriteFallback( true);  // Dir may not allow temp files
+        bool  isOk = file.open( QIODevice::WriteOnly)
+                  && (file.write( data) == data.size())
+                  && file.commit();
+#else
+        QFile  file( filePath);
+        bool  isOk = file.open( QIODevice::WriteOnly)
+                  && (file.write( data) == data.size())
+                  && file.flush();
+#endif
+        if (!isOk) {
+            ArnM::errorLog( QString(tr("Persist save failed: path=")) + item->path() +
+                            " file=" + filePath + " (" + file.errorString() + ")", ArnError::Undef);
+        }
         // qDebug() << "Persist arnUpdate: Save to file=" << file.fileName();
         break;
     }
@@ -665,7 +694,11 @@ void ArnPersist::dbSetupWriteValue( QString& meta, QString& valueTxt, QByteArray
     uchar  c = uchar( value.at(0));
     if (c == Arn::ExportCode::VariantTxt) {
         int  sepPos = value.indexOf(':', 1);
-        Q_ASSERT(sepPos > 0);
+        if (sepPos < 1) {  // Malformed, keep value as binary (no data lost)
+            ArnM::errorLog( QString(tr("Persist: malformed variant export, stored as binary")),
+                            ArnError::Undef);
+            return;
+        }
 
         QByteArray  variantType( value.constData() + 1, sepPos - 1);
         d->_xsm->clear();
@@ -892,7 +925,7 @@ void  ArnPersist::doLoadMandatory()
 
         ArnItemPersist::StoreType  st;
         ArnItemPersist*  item = setupMandatory( path, true);
-        Q_ASSERT(item);
+        if (!item)  continue;  // Can't open, already logged
         if (item->storeType() != st.DataBase)  continue;  // Not a database persist
 
         QByteArray  data;
@@ -932,9 +965,19 @@ void  ArnPersist::loadFile( const QString& relPath)
     QString  arnPath = Arn::convertPath( relPath, Arn::NameF::EmptyOk);
     // qDebug() << "Persist loadFile: relPath=" << relPath;
 
+    QFile  file( d->_persistDir->absoluteFilePath( relPath));
+    if (!file.open( QIODevice::ReadOnly)) {  // Keep live value, don't overwrite with empty
+        ArnM::errorLog( QString(tr("Persist loadFile: can't read file=")) + file.fileName() +
+                        " (" + file.errorString() + ")", ArnError::NotOpen);
+        return;
+    }
+    QByteArray  data = file.readAll();
+    // qDebug() << "Persist loadFile: absPath=" << file.fileName();
+
     ArnItemPersist*  item;
     if (!d->_pathPersistMap.contains( arnPath)) {  // First time loaded
         item = getPersistItem( arnPath);
+        if (!item)  return;  // Can't open, already logged
         item->setDelay( 500);  // MW: ok?
         d->_pathPersistMap.insert( arnPath, item->linkId());
     }
@@ -944,11 +987,6 @@ void  ArnPersist::loadFile( const QString& relPath)
         Q_ASSERT(item);
     }
     item->setStoreType( ArnItemPersist::StoreType::File);
-
-    QFile  file( d->_persistDir->absoluteFilePath( relPath));
-    file.open( QIODevice::ReadOnly);
-    QByteArray  data = file.readAll();
-    // qDebug() << "Persist loadFile: absPath=" << file.fileName();
     item->setValue( data, Arn::SameValue::Accept);
 }
 
