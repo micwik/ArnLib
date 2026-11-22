@@ -88,6 +88,7 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _loginKeyRoundsMin = Arn::loginKeyRoundsDefault;
     _receiveLineMax    = Arn::receiveLineMaxDefault;
     _isPeerVerified   = false;
+    _hasLocalCert     = false;
     _trafficIn        = 0;
     _trafficOut       = 0;
     _clientSyncMode   = Arn::ClientSyncMode::Invalid;
@@ -127,28 +128,62 @@ void  ArnSync::setSslCertificate( const QSslCertificate& cert, const QSslKey& ke
 }
 
 
+namespace {
+//// Built-in server certificate and key, loaded once from the ArnLib resource
+struct BuiltInSsl
+{
+    QSslCertificate  cert;
+    QSslKey  key;
+
+    BuiltInSsl()
+    {
+        QString  fileBase = Arn::resourceArnLib + "ssl/";
+        QFile  file( fileBase + "ArnLib.cert.pem");
+        if (file.open( QIODevice::ReadOnly | QIODevice::Text))
+            cert = QSslCertificate( file.readAll(), QSsl::Pem);
+        file.close();
+        file.setFileName( fileBase + "ArnLib.key.pem");
+        if (file.open( QIODevice::ReadOnly | QIODevice::Text))
+            key = QSslKey( file.readAll(), QSsl::Rsa, QSsl::Pem);
+        file.close();
+
+        if (cert.isNull() || key.isNull()) {
+            ArnM::errorLog( QString(QObject::tr("SSL built-in certificate/key not available "
+                                                "(resource missing?), encryption disabled")),
+                            ArnError::NotFound);
+        }
+    }
+};
+}
+
+static const BuiltInSsl&  builtInSsl()
+{
+    static const BuiltInSsl  builtIn;
+    return builtIn;
+}
+
+
 void  ArnSync::start()
 {
-    QString  fileBase = Arn::resourceArnLib + "ssl/";
-    QFile  file;
-    file.setFileName( fileBase + "ArnLib.cert.pem");
-    if (!file.open( QIODevice::ReadOnly | QIODevice::Text)) qCritical() << "Can't open SSL Cert-file";
-    QSslCertificate  cert( file.readAll(), QSsl::Pem);
-    file.close();
-    file.setFileName( fileBase + "ArnLib.key.pem");
-    if (!file.open( QIODevice::ReadOnly | QIODevice::Text)) qCritical() << "Can't open SSL Key-file";
-    QSslKey  key( file.readAll(), QSsl::Rsa, QSsl::Pem);
-    file.close();
-    if (!_localCert.isNull() && !_localKey.isNull()) {  // Use own server certificate
-        cert = _localCert;
-        key  = _localKey;
-    }
-
     QSslConfiguration sslConfiguration = _socket->sslConfiguration();
     sslConfiguration.setPeerVerifyMode( QSslSocket::VerifyNone);
-    sslConfiguration.setLocalCertificate( cert); // set domain cert
-    sslConfiguration.setPrivateKey( key); // set domain key
     sslConfiguration.setProtocol( QSsl::AnyProtocol);  // Legacy, restricted by applySecurityVer()
+    if (!_isClientSide) {  // Only the server presents a certificate
+        QSslCertificate  cert = _localCert;
+        QSslKey  key = _localKey;
+        if (cert.isNull() || key.isNull()) {  // No own server certificate, use built-in
+            cert = builtInSsl().cert;
+            key  = builtInSsl().key;
+        }
+        _hasLocalCert = !cert.isNull() && !key.isNull();
+        if (_hasLocalCert) {
+            sslConfiguration.setLocalCertificate( cert);
+            sslConfiguration.setPrivateKey( key);
+        }
+        else if (_encryptPol != Arn::EncryptPolicy::MustHave) {
+            _encryptPol = Arn::EncryptPolicy::Refuse;  // Can't encrypt, peer gets a clean policy answer
+        }
+    }
     _socket->setSslConfiguration( sslConfiguration);
 
     // qDebug() << "sslLibraryBuildVersion: " << _socket->sslLibraryBuildVersionString();
@@ -757,11 +792,8 @@ static QByteArray  builtInCertFingerprint()
 {
     static QByteArray  fp;
 #if QT_VERSION >= 0x050500
-    if (fp.isEmpty()) {
-        QFile  file( Arn::resourceArnLib + "ssl/ArnLib.cert.pem");
-        if (file.open( QIODevice::ReadOnly | QIODevice::Text))
-            fp = QSslCertificate( file.readAll(), QSsl::Pem).digest( QCryptographicHash::Sha256).toHex();
-    }
+    if (fp.isEmpty() && !builtInSsl().cert.isNull())
+        fp = builtInSsl().cert.digest( QCryptographicHash::Sha256).toHex();
 #endif
     return fp;
 }
@@ -1679,7 +1711,8 @@ uint  ArnSync::doCommandInfo()
     }
     case InfoType::EncryptReq: {
         bool clientEncrypt = xmIn.value("encrypt").toInt() != 0;
-        bool serverEncrypt = _needEncrypted && isSecurityVerOk();  // Refuse if security version not accepted
+        bool serverEncrypt = _needEncrypted && _hasLocalCert  // Refuse if no certificate
+                          && isSecurityVerOk();  // Refuse if security version not accepted
         xmOut.addNum("encrypt", serverEncrypt);
 
         if (clientEncrypt && serverEncrypt) {  // Encryption accepted by server & client

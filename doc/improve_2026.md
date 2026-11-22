@@ -33,7 +33,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **M4** `sendNext()` recursion can overflow the stack – [src/ArnSync.cpp:1935](../src/ArnSync.cpp#L1935)
 - [x] **M5** Queue-number signed int overflow (UB) – [src/ArnSync.cpp:1876](../src/ArnSync.cpp#L1876)
 - [x] **M6** Persist ignores I/O results: silent data loss or overwrite with empty data – [src/ArnPersist.cpp:440](../src/ArnPersist.cpp#L440)
-- [ ] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
+- [x] **M7** SSL setup ignores missing files and runs on the client too – [src/ArnSync.cpp:112](../src/ArnSync.cpp#L112)
 - [ ] **M8** Remote regex (`nqrx`): ReDoS, Qt5/Qt6 syntax mismatch, O(n) queue reparse, unbounded pipe queue – [src/ArnSync.cpp:1060](../src/ArnSync.cpp#L1060)
 - [ ] **M9** Untrusted deserialization of any registered type from the network – [src/ArnBasicItem.cpp:558](../src/ArnBasicItem.cpp#L558)
 - [ ] **M10** `setThreaded()` loop bug and unlocked reads in ArnLink – [src/ArnLink.cpp:978](../src/ArnLink.cpp#L978)
@@ -285,6 +285,7 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Where:** [src/ArnSync.cpp:107-130](../src/ArnSync.cpp#L107), [src/ArnClient.cpp:141](../src/ArnClient.cpp#L141)
 **Problem:** A failed `file.open` is only logged, and the setup continues with an empty cert or key. Clients load the server key and certificate they never need.
 **Fix:** set up SSL only when the encrypt policy isn't `Refuse`. Only load the local cert/key on the server side. Return early or disable encryption on failure.
+**Done:** only the server installs a cert/key; the client socket gets none. The built-in pair is loaded once (also used for the fingerprint), and a missing or invalid pair is logged via `ArnM::errorLog` (`NotFound`). A server without a usable cert refuses encryption: `PreferNo`/`PreferYes` become `Refuse`, `MustHave` is kept and `EncryptReq` answers `encrypt=0`, so the peer gets a clean deny (code 5) or plain connection instead of a failing handshake. The policy can't gate the setup itself, because `ArnClient` calls `start()` before its policy is set.
 
 ### M8 – Remote regex and pipe queue
 **Where:** [src/ArnSync.cpp:1060-1062](../src/ArnSync.cpp#L1060), [:1693-1720](../src/ArnSync.cpp#L1693), [src/ArnCompat.cpp:56-63](../src/ArnCompat.cpp#L56)

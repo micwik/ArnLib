@@ -306,6 +306,7 @@ private:
     bool  _isPeerVerified;
     QSslCertificate  _localCert;  // Own server certificate, null for built-in
     QSslKey  _localKey;
+    bool  _hasLocalCert;  // Server has a usable certificate and key (encryption possible)
     Arn::Allow  _allow;
     Arn::Allow  _remoteAllow;
     Arn::ClientSyncMode  _clientSyncMode;
