@@ -165,15 +165,13 @@ ArnRpcPrivate::ArnRpcPrivate()
     _isIncludeSender      = false;
     _dynamicSignals       = arnNullptr;
     _isHeartBeatOk        = true;
-    _timerHeartBeatSend   = new QTimer;
-    _timerHeartBeatCheck  = new QTimer;
+    _timerHeartBeatSend   = arnNullptr;  // Created in ArnRpc::init()
+    _timerHeartBeatCheck  = arnNullptr;
 }
 
 
 ArnRpcPrivate::~ArnRpcPrivate()
 {
-    delete _timerHeartBeatSend;
-    delete _timerHeartBeatCheck;
 }
 
 
@@ -182,6 +180,8 @@ void ArnRpc::init()
     Q_D(ArnRpc);
 
     d->_dynamicSignals = new ArnDynamicSignals( this);
+    d->_timerHeartBeatSend  = new QTimer( this);  // Child, follows moveToThread()
+    d->_timerHeartBeatCheck = new QTimer( this);
 
     connect( d->_timerHeartBeatSend, SIGNAL(timeout()), this, SLOT(timeoutHeartBeatSend()));
     connect( d->_timerHeartBeatCheck, SIGNAL(timeout()), this, SLOT(timeoutHeartBeatCheck()));

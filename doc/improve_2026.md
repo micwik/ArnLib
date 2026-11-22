@@ -43,7 +43,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 
 ### Low
 - [x] **L1** Traffic counters add 32-bit sizes – [src/ArnSync.cpp:323](../src/ArnSync.cpp#L323) – 32 bits ok, same cast
-- [ ] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
+- [x] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
 - [x] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1794](../src/ArnSync.cpp#L1794) – no change, receiver checks
 - [x] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296) – no change, not needed
 - [ ] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
@@ -356,6 +356,7 @@ argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 
 ### L2 – Heartbeat timers without parent
 [src/ArnRpc.cpp:168-169](../src/ArnRpc.cpp#L168): the timers don't follow `moveToThread()`. Create them with the `ArnRpc` as parent in `init()`.
+**Done:** as above, like `ArnDynamicSignals`. Before, a moved `ArnRpc` got "Timers cannot be started from another thread" and no heartbeat.
 
 ### L3 – Unprivileged `message`
 [src/ArnSync.cpp:1264-1272](../src/ArnSync.cpp#L1264): chat and abort-kill messages are accepted before login. Require `_state == Normal` or a privilege, at least on the server side.
