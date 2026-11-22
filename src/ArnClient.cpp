@@ -279,6 +279,7 @@ ArnClient::~ArnClient()
     }
     d->_mountPoints.clear();
 
+    d->_isClosed = true;  // Deleting the socket signals disconnect, no reconnect then
     delete d_ptr;
 }
 
@@ -337,10 +338,10 @@ void  ArnClient::disconnectFromArn()
 {
     Q_D(ArnClient);
 
+    d->_isClosed = true;  // Before disconnect, no reconnect from its signal
     d->_arnNetSync->sendExit();
     setAutoConnect( false);
     d->_socket->disconnectFromHost();
-    d->_isClosed = true;
 }
 
 
@@ -364,9 +365,9 @@ void ArnClient::close()
 {
     Q_D(ArnClient);
 
+    d->_isClosed = true;  // Before close, no reconnect from disconnect signal
     setAutoConnect( false);
     d->_arnNetSync->close();
-    d->_isClosed = true;
 }
 
 
@@ -1000,6 +1001,8 @@ void  ArnClient::reConnectArn()
     Q_D(ArnClient);
 
     // qDebug() << " reConnectArn";
+    if (d->_isClosed)  return;  // Closed or being destroyed, no reconnect
+
     bool wantDelayConnect = true;
     if (d->_nextHost >= 0) {  // Using connection list
         doConnectArnLogic();

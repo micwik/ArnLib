@@ -50,7 +50,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:479](../src/ArnM.cpp#L479)
 - [x] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
 - [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
-- [ ] **L9** `ArnClientPrivate` destructor deletes the socket before ArnSync – [src/ArnClient.cpp:147](../src/ArnClient.cpp#L147)
+- [x] **L9** `ArnClient` reconnects while being closed or destroyed – [src/ArnClient.cpp:999](../src/ArnClient.cpp#L999)
 
 ### Portability (Qt4/5/6) & maintenance
 - [ ] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463)
@@ -387,6 +387,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 
 ### L9 – Destructor order
 [src/ArnClient.cpp:147-153](../src/ArnClient.cpp#L147): delete `_arnNetSync` (which uses the socket) before `_socket`, and stop the timers first.
+**Done:** the order advice was wrong. Deleting the socket first is needed, its `disconnected` makes `ArnSync::disConnected()` clear `_isConnected` before `~ArnSync` deletes the item nets. The real bug: that `disconnected` (also from `close()`/`disconnectFromArn()`) ran `reConnectArn()`, and with 2 or more hosts in the Arn list it started connecting to the next host, also on the socket being destroyed. Now `_isClosed` is set first (also in `~ArnClient`) and `reConnectArn()` does nothing when closed. The Disconnected status is still emitted.
 
 ### P1 – C++11 in core code
 [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463): `for (auto err : errors)`. Replace with `foreach (const QSslError& err, errors)` to keep Qt4/C++98 compilers working (the rest of the code uses the `arnNullptr` shim for this reason).
