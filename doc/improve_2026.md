@@ -46,7 +46,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **L2** ArnRpc heartbeat timers have no parent – [src/ArnRpc.cpp:168](../src/ArnRpc.cpp#L168)
 - [x] **L3** `message` command accepted without privilege – [src/ArnSync.cpp:1794](../src/ArnSync.cpp#L1794) – no change, receiver checks
 - [x] **L4** Server handles one pending connection per signal and has no session limit – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296) – no change, not needed
-- [ ] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
+- [x] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
 - [x] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:479](../src/ArnM.cpp#L479)
 - [x] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
 - [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
@@ -373,6 +373,10 @@ argInfo[ argc].arg = QArgument<ArnRpc*>( "ArnRpc*", selfPtr);
 - `_isThreadedApp` is written from several threads without synchronisation.
 
 Suggest asserting or logging when first used outside `QCoreApplication::instance()->thread()`, and using `QAtomicInt` for the flag.
+**Done:**
+- **Main thread:** if `QCoreApplication` exists when ArnM is first used, its thread is the main thread and ArnM is moved there, with a `qWarning` when the first use came from another thread (e.g. a worker, QML's loader thread for `arn:` URLs, Android's UI thread). Before, that other thread became the main thread, and `postSetup()` never ran if it had no event loop. Before `QCoreApplication` exists, the first thread is still used.
+- **Flag:** `_isThreadedApp` is a `QAtomicInt` (`fetchAndStoreRelaxed`/`fetchAndAddRelaxed`, Qt4/5/6).
+- **Exit:** a `qAddPostRoutine` stops the metrics timer in `~QCoreApplication`. The link tree is still not freed at exit, on purpose: global or static items may still refer to it, and the OS frees it.
 
 ### L6 – Inconsistent `setValue` sync mode
 [src/ArnM.cpp:462-471](../src/ArnM.cpp#L462): only the `QString` overload calls `addSyncMode(Master)`. Make all overloads consistent, or document why only strings do this.

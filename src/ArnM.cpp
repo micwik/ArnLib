@@ -148,12 +148,19 @@ ArnM::ArnM()
     _countFolderLink        = arnNullptr;
     _countLeafLink          = arnNullptr;
     _countRefLink           = arnNullptr;
+
+    QCoreApplication*  app  = QCoreApplication::instance();
+    _mainThread             = app ? app->thread() : QThread::currentThread();  // Prefer the application thread
+    if (_mainThread != QThread::currentThread()) {
+        qWarning() << "ArnM: first used outside the main thread, using the QCoreApplication thread";
+        moveToThread( _mainThread);  // ArnM (and its children) belongs to the main thread
+    }
+    qAddPostRoutine( &ArnM::postRoutine);
+
     _timerMetrics           = new QTimer( this);
 
     _defaultIgnoreSameValue = false;
     _skipLocalSysLoading    = false;
-    _isThreadedApp          = false;
-    _mainThread             = QThread::currentThread();
     _root                   = new ArnLink( arnNullptr, "", Arn::LinkFlags::Folder);
 
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 10, 0)
@@ -249,6 +256,15 @@ void  ArnM::postSetup()
     loadFromDirRoot( licensesPath + "LICENSE_GPL3.txt",    dirArnRoot, Arn::Coding::Text);
     loadFromDirRoot( licensesPath + "LICENSE_MDNS.txt",    dirArnRoot, Arn::Coding::Text);
     loadFromDirRoot( licensesPath + "LICENSE_APACHE2.txt", dirArnRoot, Arn::Coding::Text);
+}
+
+
+/// Stop timers before ArnM (a static) outlives the QCoreApplication
+void  ArnM::postRoutine()
+{
+    ArnM&  arnM = instance();
+    if (arnM.thread() == QThread::currentThread())  // Timers can only be stopped in own thread
+        arnM._timerMetrics->stop();
 }
 
 
@@ -403,7 +419,7 @@ bool  ArnM::isMainThread()
                  << " ArnMThr=" << instance().thread();
     }
     if (QThread::currentThread() != mainThread) {
-        if (!instance()._isThreadedApp)  instance()._isThreadedApp = true;
+        instance()._isThreadedApp.fetchAndStoreRelaxed( 1);
         return false;
     }
     return true;
@@ -412,7 +428,7 @@ bool  ArnM::isMainThread()
 
 bool  ArnM::isThreadedApp()
 {
-    return instance()._isThreadedApp;
+    return instance()._isThreadedApp.fetchAndAddRelaxed( 0) != 0;
 }
 
 

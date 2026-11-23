@@ -43,6 +43,7 @@
 #include <QMetaType>
 #include <QObject>
 #include <QMutex>
+#include <QAtomicInt>
 #include <QWaitCondition>
 
 class ArnThreadComStorage;
@@ -125,7 +126,9 @@ public:
      */
     static bool  defaultIgnoreSameValue();
 
-    /*! \retval true if this is the main thread in the application
+    /*! The main thread is the QCoreApplication thread if it exists when ArnM is first used,
+     *  otherwise the first thread that uses ArnM.
+     *  \retval true if this is the main thread in the application
      */
     static bool  isMainThread();
 
@@ -345,6 +348,7 @@ private slots:
 private:
     /// Private constructor/destructor to keep this class singleton
     ArnM();
+    static void  postRoutine();  // Run from ~QCoreApplication
     ArnM( const ArnM&);
     ~ArnM();
     ArnM&  operator=( const ArnM&);
@@ -373,7 +377,7 @@ private:
     bool  _skipLocalSysLoading;
     QObject*  _errorLogger;
 
-    volatile bool  _isThreadedApp;
+    QAtomicInt  _isThreadedApp;  // 0 = false, set from any thread
     QThread*  _mainThread;
 
     static int  _countFolder;
