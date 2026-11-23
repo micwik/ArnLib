@@ -49,7 +49,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **L5** `ArnM` static singleton lifetime and main-thread detection – [src/ArnM.cpp:1049](../src/ArnM.cpp#L1049)
 - [x] **L6** `ArnM::setValue(QString)` sets Master, other overloads don't – [src/ArnM.cpp:479](../src/ArnM.cpp#L479)
 - [x] **L7** ZeroConf TXT entries over 255 bytes get corrupted – [src/ArnZeroConf.cpp:230](../src/ArnZeroConf.cpp#L230)
-- [ ] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
+- [x] **L8** Predictable salts on Qt < 5.10 (`qrand`) – [src/Arn.cpp:259](../src/Arn.cpp#L259)
 - [x] **L9** `ArnClient` reconnects while being closed or destroyed – [src/ArnClient.cpp:999](../src/ArnClient.cpp#L999)
 
 ### Portability (Qt4/5/6) & maintenance
@@ -388,6 +388,9 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 
 ### L8 – Salts on old Qt
 [src/Arn.cpp:259-268](../src/Arn.cpp#L259): `qrand()` is seeded with the time ([src/ArnM.cpp:151](../src/ArnM.cpp#L151)) for Qt < 5.10. For Qt4/old Qt5, read from `/dev/urandom` (Unix) or `CryptGenRandom` (Windows). Note that `sizeof(uint) >= sizeof(quint64)` is never true, so that branch is dead code.
+**Done:**
+- **Qt ≥ 5.10:** salts (and mDNS random numbers) now come from `QRandomGenerator::system()`, a cryptographically secure OS source, instead of `global()`. The dead `generate64()` branch is removed.
+- **Qt < 5.10:** unchanged, still `qrand()`, time-seeded only in ArnM's thread and unseeded (same sequence every run) in other threads. Salts are predictable, so a recorded login could be replayed. Accepted for old Qt; use Qt ≥ 5.10 for servers that use login.
 
 ### L9 – Destructor order
 [src/ArnClient.cpp:147-153](../src/ArnClient.cpp#L147): delete `_arnNetSync` (which uses the socket) before `_socket`, and stop the timers first.

@@ -259,12 +259,9 @@ bool  isNullPtr( const void* ptr)
 uint rand()
 {
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 10, 0)
-    if (sizeof(uint) >= sizeof(quint64))
-        return  QRandomGenerator::global()->generate64();
-    else
-        return  QRandomGenerator::global()->generate();
+    return  QRandomGenerator::system()->generate();  // Cryptographically secure (OS source)
 #else
-    return qrand();
+    return qrand();  // Weak, see doc/improve_2026.md L8
 #endif
 
 }
