@@ -68,6 +68,8 @@ A) Unix    {#ins_buildUnix}
 
 The easiest way of installing this library, is to let it be placed in a standard location 
 for librarys and includes, e.g. /usr/lib and /usr/include/ArnInc.
+Install paths can be changed with `qmake PREFIX=/opt/arn` (headers in $PREFIX/include/ArnInc,
+library in $PREFIX/lib64 or $PREFIX/lib) and `LIBDIR=...` for the library only.
 When using a shared library it's path has to be known to 
 the run-time linker of your operating system. On Linux systems read
 "man ldconfig" (or google for it). Another option is to use

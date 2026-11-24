@@ -21,8 +21,10 @@ win32 {
     CONFIG += mDnsIntern
 }
 
-QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-copy
-lessThan(QT_MAJOR_VERSION, 6): QMAKE_CXXFLAGS_WARN_ON += -Wno-deprecated-declarations  # Qt6: show deprecated api
+!win32-msvc*:!msvc {  # gcc / clang
+    QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-copy
+    lessThan(QT_MAJOR_VERSION, 6): QMAKE_CXXFLAGS_WARN_ON += -Wno-deprecated-declarations  # Qt6: show deprecated api
+}
 
 exists(arnlib_local.pri): include(arnlib_local.pri)
 include(src/ArnLib.pri)
@@ -77,13 +79,12 @@ isEmpty(QMFEATURES) {
 win32 {
     headers.path = $$OUT_PWD/../include/ArnInc
     target.path = $$OUT_PWD/../lib
-} else {
-    headers.path = /usr/include/ArnInc
-    exists(/usr/lib64) {
-        target.path = /usr/lib64
-    } else {
-        target.path = /usr/lib
-    }
+} else {  # Override with e.g. qmake PREFIX=/opt/arn LIBDIR=/opt/arn/lib
+    isEmpty(PREFIX): PREFIX = /usr
+    isEmpty(LIBDIR): exists($$PREFIX/lib64): LIBDIR = $$PREFIX/lib64
+    isEmpty(LIBDIR): LIBDIR = $$PREFIX/lib
+    headers.path = $$PREFIX/include/ArnInc
+    target.path  = $$LIBDIR
 }
 features.path   = $$QMFEATURES
 features.files += arnlib.prf

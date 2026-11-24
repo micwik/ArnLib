@@ -2010,7 +2010,7 @@ void  ArnSync::onEncrypted()
 void ArnSync::onSslErrors( const QList<QSslError>& errors)
 {
     // qDebug() << "OnSslErrors: len=" << errors.size();
-    for ( auto err : errors) {
+    foreach (const QSslError& err, errors) {
         if (err.error() != QSslError::HostNameMismatch) {
             qDebug() << "SslError: " << int(err.error()) << err.errorString();
         }

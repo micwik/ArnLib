@@ -53,9 +53,9 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **L9** `ArnClient` reconnects while being closed or destroyed – [src/ArnClient.cpp:999](../src/ArnClient.cpp#L999)
 
 ### Portability (Qt4/5/6) & maintenance
-- [ ] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463)
+- [x] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:2013](../src/ArnSync.cpp#L2013)
 - [x] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
-- [ ] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
+- [x] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
 - [ ] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
 - [ ] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
 - [ ] **P6** Stale in-source Qt5 build outputs break Qt6 shadow builds of the tests – [tests/ArnUtest1/](../tests/ArnUtest1/)
@@ -398,6 +398,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 
 ### P1 – C++11 in core code
 [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463): `for (auto err : errors)`. Replace with `foreach (const QSslError& err, errors)` to keep Qt4/C++98 compilers working (the rest of the code uses the `arnNullptr` shim for this reason).
+**Done:** as above (now at [src/ArnSync.cpp:2013](../src/ArnSync.cpp#L2013)). Other lambdas are in `#if 0` or in scriptjs-only code, which needs Qt5.
 
 ### P2 – Qt6-deprecated APIs
 `-Wno-deprecated-declarations` in [ArnLib.pro:24](../ArnLib.pro#L24) hides:
@@ -422,12 +423,15 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 ### P3 – `core5compat`
 [src/ArnLib.pri:10](../src/ArnLib.pri#L10), [arnlib.prf:31](../arnlib.prf#L31), [tests/ArnUtest1/ArnUtest1.pro:14](../tests/ArnUtest1/ArnUtest1.pro#L14): QRegExp is already replaced by `ArnRegExp` on Qt6. Check whether anything still needs `core5compat`, and remove it so users don't need the module.
 **Verified:** core + client + qml and ArnUtest1 build, and all tests pass, on Qt 6.6.3 *without* the module (`qmake6 ArnUtest1.pro -after "QT-=core5compat"`). The `QT += core5compat` lines can be dropped, though the Discover/Script parts were not part of that build.
+**Done:** kept on purpose. ArnLib itself doesn't need it, but applications such as ArnBrowser use `QRegExp` on Qt6 and rely on ArnLib adding `core5compat`.
 
 ### P4 – Build and install
 - [ArnLib.pro:80-85](../ArnLib.pro#L80): hard-coded `/usr/include/ArnInc` and `/usr/lib64`. Use `PREFIX` / `$$[QT_INSTALL_*]` defaults.
 - [ArnLib.pro:92-107](../ArnLib.pro#L92): `write_file(arnlib_conf.pri)` writes into the source tree at qmake time, which breaks read-only and shadow builds. Write to `$$OUT_PWD`.
 - [ArnLib.pro:24](../ArnLib.pro#L24): GCC-only warning flags. Wrap them in `gcc|clang { ... }`.
 - The `scriptauto` logic is duplicated in [src/ArnLib.pri](../src/ArnLib.pri) and [arnlib.prf](../arnlib.prf). Keep one copy.
+
+**Done (portability):** the warning flags are only set for gcc/clang (`!win32-msvc*:!msvc`), and the unix install paths use `PREFIX` (default `/usr`) and `LIBDIR` (default `$PREFIX/lib64` or `$PREFIX/lib`), same result as before without them ([doc/Install.md](Install.md)). Still open (maintenance): `write_file(arnlib_conf.pri)` into the source tree and the duplicated `scriptauto` logic.
 
 ### P5 – Tests
 [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp) covers MQFlags, XStringMap, events, items and QML only. Suggested additions:
