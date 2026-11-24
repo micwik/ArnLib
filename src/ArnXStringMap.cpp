@@ -274,7 +274,7 @@ XStringMap&  XStringMap::add( const QVariantMap& variantMap)
     while (i.hasNext()) {
         i.next();
         const QVariant&  value = i.value();
-        QByteArray  valBytes = value.type() == int(QMetaType::QByteArray) ? value.toByteArray()
+        QByteArray  valBytes = value.userType() == int(QMetaType::QByteArray) ? value.toByteArray()
                                                                           : value.toString().toUtf8();
         add( i.key().toUtf8(), valBytes);
     }

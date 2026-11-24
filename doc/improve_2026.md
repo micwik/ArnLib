@@ -54,7 +54,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 
 ### Portability (Qt4/5/6) & maintenance
 - [ ] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:1463](../src/ArnSync.cpp#L1463)
-- [ ] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
+- [x] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
 - [ ] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
 - [ ] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
 - [ ] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
@@ -407,6 +407,11 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 - `SIGNAL(activated(int))` on `QSocketNotifier`: [src/ArnZeroConf.cpp:466](../src/ArnZeroConf.cpp#L466), 609, 777, 982. This works in Qt6 only through a MOC_COMPAT shim marked "Qt7: consider removing".
 
 **Fix:** add small helpers in `ArnCompat` (e.g. `Arn::metaTypeId(name)`, `Arn::variantConvert(v, id)`, `Arn::canConvertToString(v)`) with `#if QT_VERSION` branches. Then enable deprecation warnings for Qt6 builds only.
+**Done:**
+- **Helpers** in [src/ArnInc/ArnCompat.hpp](../src/ArnInc/ArnCompat.hpp) (`Arn::metaTypeId`, `metaTypeName`, `variantConvert`, `canConvertToString`, `variantOfType`, `metaTypeCreate/Destroy/Load/Save`), one Qt6/Qt5/Qt4 branch each. All call sites in ArnBasicItem, ArnRpc, ArnM, ArnLink, ArnQml and ArnScript use them; ArnXStringMap uses `userType()`.
+- **QSocketNotifier:** ArnZeroConf connects `activated(QSocketDescriptor,QSocketNotifier::Type)` on Qt6, `activated(int)` before.
+- **Warnings:** `ArnLib.pro` passes `-Wno-deprecated-declarations` only for Qt < 6. The Qt 6.6 library and script/zeroconf builds have 0 deprecation warnings from ArnLib sources (104 lines before). Qt 5.15 builds, and ArnUtest1 passes there. Qt4 is only checked by reading the code.
+- **Found while fixing:** `$help` showed binary argument types as `t<T>` instead of `tb<T>` (`QVariant varPar( type)` made an Int variant). It now uses `Arn::variantOfType()`.
 
 **Qt 6.5–6.9 adaptations, done in a2e7760 "Adopted to Qt6.9":**
 - `Q_ARG` returns `QMetaMethodArgument` since Qt 6.5 and can't be assigned to `QGenericArgument`. Replaced with `QArgument<ArnRpc*>(...)` at [src/ArnRpc.cpp:715](../src/ArnRpc.cpp#L715). This is the same expansion as before on Qt4/5. It still has the dangling-temporary bug, see **M12**.

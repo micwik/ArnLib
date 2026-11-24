@@ -45,6 +45,13 @@
 #include <QtEndian>
 #include <QDebug>
 
+//// Qt6 has deprecated activated(int), kept by a compat shim only
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+#  define ARN_NOTIFIER_ACTIVATED  SIGNAL(activated(QSocketDescriptor,QSocketNotifier::Type))
+#else
+#  define ARN_NOTIFIER_ACTIVATED  SIGNAL(activated(int))
+#endif
+
 using Arn::XStringMap;
 
 
@@ -471,7 +478,7 @@ void  ArnZeroConfRegister::registerService( bool noAutoRename)
         _state = ArnZeroConf::State::Registering;
 #ifndef MDNS_INTERN
         _notifier = new QSocketNotifier( DNSServiceRefSockFD( _sdRef), QSocketNotifier::Read, this);
-        connect( _notifier, SIGNAL(activated(int)), this, SLOT(socketData()));
+        connect( _notifier, ARN_NOTIFIER_ACTIVATED, this, SLOT(socketData()));
 #endif
     }
 }
@@ -614,7 +621,7 @@ void  ArnZeroConfResolve::resolve( bool forceMulticast)
 
 #ifndef MDNS_INTERN
         _notifier = new QSocketNotifier( DNSServiceRefSockFD( _sdRef), QSocketNotifier::Read, this);
-        connect( _notifier, SIGNAL(activated(int)), this, SLOT(socketData()));
+        connect( _notifier, ARN_NOTIFIER_ACTIVATED, this, SLOT(socketData()));
 #endif
     }
 }
@@ -782,7 +789,7 @@ void  ArnZeroConfLookup::lookup( bool forceMulticast)
 
 #ifndef MDNS_INTERN
         _notifier = new QSocketNotifier( DNSServiceRefSockFD( _sdRef), QSocketNotifier::Read, this);
-        connect( _notifier, SIGNAL(activated(int)), this, SLOT(socketData()));
+        connect( _notifier, ARN_NOTIFIER_ACTIVATED, this, SLOT(socketData()));
 #endif  // MDNS_INTERN
     }
 #endif  // MDNS_HAVE_LOOKUP
@@ -987,7 +994,7 @@ void ArnZeroConfBrowser::browse( bool enable)
         _state = ArnZeroConf::State::Browsing;
 #ifndef MDNS_INTERN
         _notifier = new QSocketNotifier( DNSServiceRefSockFD( _sdRef), QSocketNotifier::Read, this);
-        connect( _notifier, SIGNAL(activated(int)), this, SLOT(socketData()));
+        connect( _notifier, ARN_NOTIFIER_ACTIVATED, this, SLOT(socketData()));
 #endif
     }
 }

@@ -31,6 +31,7 @@
 
 #include "ArnLink.hpp"
 #include "ArnInc/ArnLib.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include "ArnInc/ArnEvent.hpp"
 #include <QCoreApplication>
 #include <QThread>
@@ -657,7 +658,7 @@ QString  ArnLink::toString( bool* isOk)
             _val->valueString += QString::fromUtf8( _val->valueByteArray.constData(), _val->valueByteArray.size());
             break;
         case Arn::DataType::Variant:
-            isOk2 = _val->valueVariant.canConvert( QVariant::String);
+            isOk2 = Arn::canConvertToString( _val->valueVariant);
             _val->valueString += _val->valueVariant.toString();
             break;
         default:
@@ -702,7 +703,7 @@ QByteArray  ArnLink::toByteArray( bool* isOk)
             _val->valueByteArray += _val->valueString.toUtf8();
             break;
         case Arn::DataType::Variant:
-            isOk2 = _val->valueVariant.canConvert( QVariant::String);
+            isOk2 = Arn::canConvertToString( _val->valueVariant);
             _val->valueByteArray += _val->valueVariant.toString().toUtf8();
             break;
         default:

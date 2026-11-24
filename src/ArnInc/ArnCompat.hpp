@@ -79,4 +79,101 @@ private:
   #define ARN_SIZETYPE  int
 #endif
 
+#include <QVariant>
+#include <QMetaType>
+#include <QDataStream>
+
+//! \cond ADV
+//// Meta type and variant helpers, same call for Qt4/5/6 (no Qt6 deprecated api)
+namespace Arn {
+
+//! Type id from type name, 0 = unknown type
+inline int  metaTypeId( const char* typeName)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QMetaType::fromName( typeName).id();
+#else
+    return QMetaType::type( typeName);
+#endif
+}
+
+//! Type name from type id, null = unknown type
+inline const char*  metaTypeName( int typeId)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QMetaType( typeId).name();
+#else
+    return QMetaType::typeName( typeId);
+#endif
+}
+
+inline bool  variantConvert( QVariant& v, int typeId)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return v.convert( QMetaType( typeId));
+#else
+    return v.convert( QVariant::Type( typeId));
+#endif
+}
+
+inline bool  canConvertToString( const QVariant& v)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return v.canConvert( QMetaType::fromType<QString>());
+#else
+    return v.canConvert( QVariant::String);
+#endif
+}
+
+//! Default (or copy) constructed variant of type id
+inline QVariant  variantOfType( int typeId)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QVariant( QMetaType( typeId));
+#else
+    return QVariant( QVariant::Type( typeId));
+#endif
+}
+
+inline void*  metaTypeCreate( int typeId, const void* copy = arnNullptr)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QMetaType( typeId).create( copy);
+#elif QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
+    return QMetaType::create( typeId, copy);
+#else
+    return QMetaType::construct( typeId, copy);
+#endif
+}
+
+inline void  metaTypeDestroy( int typeId, void* data)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    QMetaType( typeId).destroy( data);
+#else
+    QMetaType::destroy( typeId, data);
+#endif
+}
+
+inline bool  metaTypeLoad( QDataStream& stream, int typeId, void* data)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QMetaType( typeId).load( stream, data);
+#else
+    return QMetaType::load( stream, typeId, data);
+#endif
+}
+
+inline bool  metaTypeSave( QDataStream& stream, int typeId, const void* data)
+{
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+    return QMetaType( typeId).save( stream, data);
+#else
+    return QMetaType::save( stream, typeId, data);
+#endif
+}
+
+}  // Arn::
+//! \endcond
+
 #endif // ARNCOMPAT_HPP

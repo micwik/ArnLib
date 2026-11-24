@@ -21,7 +21,8 @@ win32 {
     CONFIG += mDnsIntern
 }
 
-QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-declarations -Wno-deprecated-copy
+QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-copy
+lessThan(QT_MAJOR_VERSION, 6): QMAKE_CXXFLAGS_WARN_ON += -Wno-deprecated-declarations  # Qt6: show deprecated api
 
 exists(arnlib_local.pri): include(arnlib_local.pri)
 include(src/ArnLib.pri)

@@ -30,6 +30,7 @@
 //
 
 #include "ArnInc/ArnBasicItem.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include "private/ArnBasicItem_p.hpp"
 #include "ArnInc/ArnM.hpp"
 #include "ArnInc/ArnEvent.hpp"
@@ -590,7 +591,7 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
         }
 
         QByteArray  typeName( data.constData() + 1, sepPos - 1);
-        int  type = QMetaType::type( typeName.constData());
+        int  type = Arn::metaTypeId( typeName.constData());
         if (!type) {
             errorLog( QString("Import unknown text type:") + typeName.constData(),
                       ArnError::Undef);
@@ -598,7 +599,7 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
         }
         QVariant  value( QString::fromUtf8( data.constData() + sepPos + 1,
                                             data.size() - sepPos - 1));
-        if (!value.convert( QVariant::Type( type))) {
+        if (!Arn::variantConvert( value, type)) {
             errorLog( QString("Can't' import data type:") + typeName.constData(),
                       ArnError::Undef);
             return;
@@ -620,40 +621,31 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
         }
 
         QByteArray  typeName( data.constData() + 3, sepPos - 3);
-        int  type = QMetaType::type( typeName.constData());
+        int  type = Arn::metaTypeId( typeName.constData());
         if (!type) {
             errorLog( QString("Import unknown binary type:") + typeName.constData(),
                       ArnError::Undef);
             return;
         }
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
-        void*  valData = QMetaType::create( type);
-#else
-        void*  valData = QMetaType::construct( type);
-#endif
+        void*  valData = Arn::metaTypeCreate( type);
         Q_ASSERT( valData);
         QDataStream  stream( data);
         stream.setVersion( DATASTREAM_VER);
         stream.skipRawData( sepPos + 1);
-#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
-        QMetaType mt( type);
-        bool isOk = mt.load( stream, valData);
-#else
-        bool isOk = QMetaType::load( stream, type, valData);
-#endif
+        bool isOk = Arn::metaTypeLoad( stream, type, valData);
         if (!isOk || (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
             errorLog( QString("Can't' import binary type:") + typeName.constData(),
                       ArnError::Undef);
-            QMetaType::destroy( type, valData);
+            Arn::metaTypeDestroy( type, valData);
             return;
         }
 
 #if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
-        QVariant  value( mt, valData);
+        QVariant  value( QMetaType( type), valData);
 #else
         QVariant  value( type, valData);
 #endif
-        QMetaType::destroy( type, valData);
+        Arn::metaTypeDestroy( type, valData);
 
         setValue( value, ignoreSame, handleData);  // ArnLinkHandle not fully supported for QVariant
         return;
@@ -681,14 +673,14 @@ QByteArray  ArnBasicItem::arnExport()  const
     if (arnType == Arn::DataType::Variant) {
         QVariant value = toVariant();
         QByteArray  typeName( value.typeName());
-        int  type = QMetaType::type( typeName.constData());
+        int  type = Arn::metaTypeId( typeName.constData());
         if (!type) {
             errorLog( QString("Export unknown type:") + typeName.constData(),
                       ArnError::Undef);
             return QByteArray();
         }
 
-        if (value.canConvert( QVariant::String)) {  // Textual Variant
+        if (Arn::canConvertToString( value)) {  // Textual Variant
             retVal += char( Arn::ExportCode::VariantTxt);
             retVal += typeName;
             retVal += ':';
@@ -702,7 +694,7 @@ QByteArray  ArnBasicItem::arnExport()  const
             stream << quint8( DATASTREAM_VER);
             stream.writeRawData( typeName.constData(), typeName.size());
             stream << quint8(':');
-            if (!QMetaType::save( stream, type, value.constData())) {
+            if (!Arn::metaTypeSave( stream, type, value.constData())) {
                 errorLog( QString("Can't export type:") + typeName,
                           ArnError::Undef);
                 return QByteArray();

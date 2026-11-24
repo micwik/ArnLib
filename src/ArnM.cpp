@@ -31,6 +31,7 @@
 
 #include "ArnInc/ArnM.hpp"
 #include "ArnInc/ArnLib.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include "ArnInc/ArnEvent.hpp"
 #include "ArnLink.hpp"
 #include <QMutex>
@@ -548,13 +549,13 @@ void  ArnM::setValue( const QString& path, const QVariant& value, const char* ty
         link->addSyncMode( Arn::ObjectSyncMode::Master);
         int  valueType = 0;
         if (typeName && *typeName)
-            valueType = QMetaType::type( typeName);
+            valueType = Arn::metaTypeId( typeName);
 
         if (!valueType)
             link->setValue( value);
         else {
             QVariant  val = value;
-            if (val.convert( QVariant::Type( valueType))) {
+            if (Arn::variantConvert( val, valueType)) {
                 link->setValue( val);
             }
             else {

@@ -604,7 +604,7 @@ bool  ArnRpc::xsmAddArg( XStringMap& xsm, const MQGenericArgument& arg, uint ind
     else if (type == QMetaType::QByteArray) {
         argDataDump = varArg.toByteArray();
     }
-    else if (varArg.canConvert( QVariant::String)) {
+    else if (Arn::canConvertToString( varArg)) {
         argDataDump = varArg.toString().toUtf8();
     }
     else {
@@ -612,7 +612,7 @@ bool  ArnRpc::xsmAddArg( XStringMap& xsm, const MQGenericArgument& arg, uint ind
         stream.setVersion( DATASTREAM_VER);
         stream << quint8(0);  // Spare
         stream << quint8( DATASTREAM_VER);
-        if (!QMetaType::save( stream, type, arg.data())) {
+        if (!Arn::metaTypeSave( stream, type, arg.data())) {
             errorLog( QString(tr("Can't export type:") + typeName.constData()),
                       ArnError::RpcInvokeError);
             return false;
@@ -782,12 +782,12 @@ void  ArnRpc::pipeInput( const QByteArray& data)
     for (int i = d->_isIncludeSender; i < 20; ++i) {
         ArgInfo&  aiSlot = argInfo[i];
         if (aiSlot.isArgAlloc && aiSlot.arg.data()) {
-            int  type = QMetaType::type( aiSlot.arg.name());
-            QMetaType::destroy( type, aiSlot.arg.data());
+            int  type = Arn::metaTypeId( aiSlot.arg.name());
+            Arn::metaTypeDestroy( type, aiSlot.arg.data());
         }
         if (aiSlot.isDataAlloc) {
             void*  data = const_cast<void*>( aiSlot.data);
-            QMetaType::destroy( aiSlot.typeId, data);
+            Arn::metaTypeDestroy( aiSlot.typeId, data);
         }
     }
 }
@@ -836,7 +836,7 @@ bool  ArnRpc::xsmLoadArg( const XStringMap& xsm, ArgInfo& argInfo, int &index,
         int  posStart = rpcType.indexOf('<') + 1;
         int  posEnd   = rpcType.lastIndexOf('>');
         argInfo.qtType  = rpcType.mid( posStart, (posEnd < 0 ? -1 : posEnd - posStart));
-        argInfo.typeId  = QMetaType::type( argInfo.qtType.constData());
+        argInfo.typeId  = Arn::metaTypeId( argInfo.qtType.constData());
         argInfo.hasType = true;
     }
     else if (rpcTypeInfo.typeId) {
@@ -954,7 +954,7 @@ bool  ArnRpc::argLogic( ArgInfo* argInfo, char* argOrder, int& argc, const QByte
                 }
                 else {  // Type for arg is defined by the method parameter
                     aiSlot.qtType = parType;
-                    aiSlot.typeId = QMetaType::type( aiSlot.qtType.constData());
+                    aiSlot.typeId = Arn::metaTypeId( aiSlot.qtType.constData());
 
                     const RpcTypeInfo&  typeInfo = typeInfoFromId( aiSlot.typeId);
                     if ((aiSlot.typeId == QMetaType::QVariant) && d->_convVariantPar) {
@@ -979,12 +979,8 @@ bool  ArnRpc::argLogic( ArgInfo* argInfo, char* argOrder, int& argc, const QByte
             ArgInfo&  aiSlot = argInfo[ defArgIndex];
             aiSlot.name   = parNames.at( parIndex);
             aiSlot.qtType = parTypes.at( parIndex);
-            aiSlot.typeId = QMetaType::type( aiSlot.qtType.constData());
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
-            aiSlot.data   = QMetaType::create( aiSlot.typeId);
-#else
-            aiSlot.data   = QMetaType::construct( aiSlot.typeId);
-#endif
+            aiSlot.typeId = Arn::metaTypeId( aiSlot.qtType.constData());
+            aiSlot.data   = Arn::metaTypeCreate( aiSlot.typeId);
             aiSlot.isDataAlloc = true;
             aiSlot.dataAsArg   = true;
 
@@ -1183,18 +1179,14 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
                       ArnError::RpcReceiveError);
             return false;
         }
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
-        void*  argData = QMetaType::create( argInfo.typeId);
-#else
-        void*  argData = QMetaType::construct( argInfo.typeId);
-#endif
+        void*  argData = Arn::metaTypeCreate( argInfo.typeId);
         Q_ASSERT( argData);
         argInfo.arg = QGenericArgument( argInfo.qtType.constData(), argData);  // Assign arg as it has been allocated
         argInfo.isArgAlloc = true;
         QDataStream  stream( argDataDump);
         stream.setVersion( DATASTREAM_VER);
         stream.skipRawData(2);
-        if (!QMetaType::load( stream, argInfo.typeId, argData)
+        if (!Arn::metaTypeLoad( stream, argInfo.typeId, argData)
         ||  (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
             errorLog( QString(tr("Can't' import bin type:") + argInfo.qtType.constData())
                       + tr(" method=") + methodName.constData(),
@@ -1204,7 +1196,7 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
     }
     else {  // Textual type
         QVariant  varArg( QString::fromUtf8( argDataDump.constData(), argDataDump.size()));
-        if (!varArg.convert( QVariant::Type( argInfo.typeId))) {
+        if (!Arn::variantConvert( varArg, argInfo.typeId)) {
             errorLog( QString(tr("Can't' import str type:") + argInfo.qtType.constData())
                       + tr(" method=") + methodName.constData(),
                       ArnError::RpcReceiveError);
@@ -1218,11 +1210,7 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
             argInfo.qtType = "QVariant";
         }
         else {
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
-            argData = QMetaType::create( argInfo.typeId, varArg.constData());
-#else
-            argData = QMetaType::construct( argInfo.typeId, varArg.constData());
-#endif
+            argData = Arn::metaTypeCreate( argInfo.typeId, varArg.constData());
         }
         Q_ASSERT( argData);
         argInfo.arg = QGenericArgument( argInfo.qtType.constData(), argData);  // Assign arg as it has been allocated
@@ -1350,9 +1338,9 @@ void  ArnRpc::funcHelpMethod( const QMetaMethod &method, const QByteArray& name,
         QByteArray  parName = parNames.at(i);
         QByteArray  typeName = typesNames.at(i);
 
-        int  type = QMetaType::type( typeName.constData());
-        QVariant  varPar( type);
-        bool  isBinaryType = (type == 0) || !varPar.canConvert( QVariant::String);
+        int  type = Arn::metaTypeId( typeName.constData());
+        QVariant  varPar = Arn::variantOfType( type);  // Empty value of the type
+        bool  isBinaryType = (type == 0) || !Arn::canConvertToString( varPar);
         QByteArray  rpcType;
         const RpcTypeInfo&  rpcTypeInfo = typeInfoFromQt( typeName);
         bool  isList = rpcTypeInfo.typeId == QMetaType::QStringList;

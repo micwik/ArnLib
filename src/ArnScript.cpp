@@ -30,6 +30,7 @@
 //
 
 #include "ArnInc/ArnScript.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include "ArnInc/ArnDepend.hpp"
 #include "ArnInc/ArnMonitor.hpp"
 #include "ArnInc/Arn.hpp"
@@ -242,7 +243,7 @@ QString  ArnItemJs::variantType()  const
 {
     if (!_variantType)  return QString();
 
-    const char*  typeName = QMetaType::typeName(_variantType);
+    const char*  typeName = Arn::metaTypeName( _variantType);
     if (!typeName)  return QString();
 
     return typeName;
@@ -255,7 +256,7 @@ void  ArnItemJs::setVariantType( const QString& typeName)
         _variantType = 0;
     }
     else {
-        int  type = QMetaType::type( typeName.toLatin1().constData());
+        int  type = Arn::metaTypeId( typeName.toLatin1().constData());
         if (!type) {
             qWarning() << "ItemJS setVariantType, Unknown: type=" + typeName + " path=" + path();
             return;
@@ -288,7 +289,7 @@ void  ArnItemJs::setVariant( const QVariant& value)
         ArnItem::setValue( value);
     else {  // Use variantType
         QVariant  val = value;
-        if (val.convert( QVariant::Type( _variantType))) {
+        if (Arn::variantConvert( val, _variantType)) {
             ArnItem::setValue( val);
         }
         else {
@@ -670,7 +671,7 @@ QString  ArnItemProto::defaultType() const
     if (!item)  return QString();
     if (!item->_defaultType)  return QString();
 
-    const char*  typeName = QMetaType::typeName( item->_defaultType);
+    const char*  typeName = Arn::metaTypeName( item->_defaultType);
     if (!typeName)  return QString();
 
     return typeName;
@@ -687,7 +688,7 @@ void  ArnItemProto::setDefaultType( const QString &typeName)
         return;
     }
 
-    int  type = QMetaType::type( typeName.toLatin1().constData());
+    int  type = Arn::metaTypeId( typeName.toLatin1().constData());
     if (!type) {
         context()->throwError( QScriptContext::TypeError,
                                "Setting unknown defaultType=" + typeName);
@@ -743,7 +744,7 @@ void  ArnItemProto::setValue( const QVariant &value)
         item->setValue( value);
     else {  // Use defaultType
         QVariant  val = value;
-        if (val.convert( QVariant::Type( item->_defaultType))) {
+        if (Arn::variantConvert( val, item->_defaultType)) {
             item->setValue( val);
         }
         else {

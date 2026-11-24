@@ -35,6 +35,7 @@
 #include "ArnInc/ArnInterface.hpp"
 #include "ArnInc/ArnM.hpp"
 #include "ArnInc/ArnLib.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include "ArnInc/XStringMap.hpp"
 #include "ArnInc/MQFlags.hpp"
 #include <QTimerEvent>
@@ -140,7 +141,7 @@ QString  ArnItemQml::variantType()  const
 {
     if (!_variantType)  return QString();
 
-    const char*  typeName = QMetaType::typeName(_variantType);
+    const char*  typeName = Arn::metaTypeName( _variantType);
     if (!typeName)  return QString();
 
     return typeName;
@@ -153,7 +154,7 @@ void  ArnItemQml::setVariantType( const QString& typeName)
         _variantType = 0;
     }
     else {
-        int  type = QMetaType::type( typeName.toLatin1().constData());
+        int  type = Arn::metaTypeId( typeName.toLatin1().constData());
         if (!type) {
             qWarning() << "ItemQml setVariantType, Unknown: type=" + typeName + " path=" + path();
             return;
@@ -196,7 +197,7 @@ void  ArnItemQml::setVariant( const QVariant& value)
         ArnItem::setValue( value);
     else {  // Use variantType
         QVariant  val = value;
-        if (val.convert( QVariant::Type( _variantType))) {
+        if (Arn::variantConvert( val, _variantType)) {
             ArnItem::setValue( val);
         }
         else {
