@@ -38,6 +38,15 @@
 
 namespace Arn {
 
+//// A "file:" url gives its local file, anything else is used as a local file path
+static QString  localFilePath( const QString& path)
+{
+    if (path.startsWith("file:", Qt::CaseInsensitive))
+        return QUrl( path).toLocalFile();
+    return path;
+}
+
+
 QmlMFileIO::QmlMFileIO( QObject* parent)
     : QObject( parent)
 {
@@ -46,12 +55,11 @@ QmlMFileIO::QmlMFileIO( QObject* parent)
 
 QString  QmlMFileIO::read()
 {
-    QUrl  url = QUrl( _path);
-    if (_path.isEmpty() || !url.isLocalFile()){
+    QString  path = localFilePath( _path);
+    if (path.isEmpty()) {
         emit error("Invalid fileName=" + _path);
         return QString();
     }
-    QString  path = url.toLocalFile();
 
     QFile  file( path);
     QString  fileContent;
@@ -76,10 +84,11 @@ QString  QmlMFileIO::read()
 
 bool  QmlMFileIO::write( const QString& data)
 {
-    if (_path.isEmpty())
+    QString  path = localFilePath( _path);
+    if (path.isEmpty())
         return false;
 
-    QFile  file( _path);
+    QFile  file( path);
     if (!file.open(QFile::WriteOnly | QFile::Truncate))
         return false;
 
@@ -94,12 +103,11 @@ bool  QmlMFileIO::write( const QString& data)
 
 QByteArray  QmlMFileIO::readBytes()
 {
-    QUrl  url = QUrl( _path);
-    if (_path.isEmpty() || !url.isLocalFile()){
+    QString  path = localFilePath( _path);
+    if (path.isEmpty()) {
         emit error("Invalid fileName=" + _path);
         return QByteArray();
     }
-    QString  path = url.path();
 
     QFile  file( path);
     QByteArray  fileContent;
@@ -117,10 +125,11 @@ QByteArray  QmlMFileIO::readBytes()
 
 bool  QmlMFileIO::writeBytes( const QByteArray& data)
 {
-    if (_path.isEmpty())
+    QString  path = localFilePath( _path);
+    if (path.isEmpty())
         return false;
 
-    QFile file(_path);
+    QFile  file( path);
     if (!file.open(QFile::WriteOnly | QFile::Truncate))
         return false;
 
