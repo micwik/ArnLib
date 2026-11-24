@@ -80,6 +80,7 @@ public:
     void  setIniMaster( bool iniMaster);
     void  setIniSlave( bool iniSlave);
     bool  isMasterAtStart()  const;
+    bool  isIniSlave()  const  {return _iniSlave;}
     void  setSyncFlux( bool isSyncFlux);
     bool  isSyncFlux()  const;
     void  setSaveFlux( bool saveFlux);

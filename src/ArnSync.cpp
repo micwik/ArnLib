@@ -1600,6 +1600,7 @@ uint  ArnSync::doCommandFlux()
     bool isEchoPipeBlocked   = isOnlyEcho && itemNet->isPipeMode();
     bool isEchoBidirBlocked  = isOnlyEcho && !isSyncFlux && itemNet->isBiDirMode() && (_remoteVer[0] >= 3);
     bool isEchoMasterBlocked = isOnlyEcho && _isClientSide && itemNet->isMaster() &&
+                               !(isSyncFlux && itemNet->isIniSlave()) &&  // Temporary slave at sync
                                (!isSaveFlux || (itemNet->type() != Arn::DataType::Null));
     bool isEchoSeqBlocked    = isOnlyEcho && _isClientSide && itemNet->isEchoSeqOld( echoSeq);
     bool isValueBlocked      = isNullBlocked || isEchoPipeBlocked || isEchoBidirBlocked ||
