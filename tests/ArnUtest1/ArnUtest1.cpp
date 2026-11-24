@@ -604,6 +604,12 @@ void  ArnUtest1Sub::monChildFound( const QString& path)
 
 QObject*  newUtLocal();
 QObject*  newUtRpc();
+QObject*  newUtBase();
+QObject*  newUtItem();
+QObject*  newUtMonitor();
+QObject*  newUtSapi();
+QObject*  newUtQml();
+QObject*  newUtScript();
 
 //// All test classes run in this one process, one after another
 int  main( int argc, char* argv[])
@@ -611,7 +617,7 @@ int  main( int argc, char* argv[])
     QCoreApplication  app( argc, argv);
     ArnUtest1  t1;
     QList<QObject*>  tests;
-    tests << &t1 << newUtLocal() << newUtRpc();
+    tests << &t1 << newUtBase() << newUtItem() << newUtMonitor() << newUtLocal() << newUtRpc() << newUtSapi() << newUtQml() << newUtScript();
     int  status = utRunTests( tests, argc, argv);
     qDeleteAll( tests.mid(1));
     return status;

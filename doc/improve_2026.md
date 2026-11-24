@@ -452,6 +452,18 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 - **Found by the tests:** on Qt5, a named RPC call with a missing `int` argument got an uninitialized value (Qt5 `QMetaType::create()` default-initializes basic types). Fixed in `Arn::metaTypeCreate()`, which now value-initializes on Qt4/5.
 - Saved for later (need several processes or special builds): ArnM first use from other threads (L5), the build without the ArnLib resource (M7), MITM proxy tests.
 
+**More tests:** new test classes for the major aspects of the other classes, still one process per program:
+- **ArnUtest1:** `UtBase` (path helpers, Math, XStringMap edit/lookup/enum/convert, ArnLinkHandle, enum texts), `UtItem` (value types, changed signals, ignore same/echo, delay, modes, template, uncrossed, uuid/folder open, folder signals, atomic ops, destroy, pipe pair, ArnAdaptItem also from a thread, ArnM values/tree/files/error log), `UtMonitor` (found, created, deleted, mode changed, reStart, closed), `UtSapi` (ArnSapi call/reply, types, no_queue, batchConnectFrom, default call, default path, text; ArnRpc invoke, named args, sequence), `UtQml` (ArnItem, Arn singleton, XStringMap, ArnMonitor and MFileIO in a QQmlEngine), `UtScript` (JS ArnItem/arn/changed/template/addObject/errors, ArnScriptJobs job and watchdog).
+- **ArnUtest2:** `UtNet2` (ls/get/set/version commands, WhoIAm, chat and kill via ArnServerRemote, traffic, read only user, free path, login key rounds, ClientSyncMode rules, Null rule, AutoDestroy, global/local destroy, atomic ops, bidir, ArnMonitor via client, registerClient), more `UtPersist` (DB value after restart, sapi info/ls/flush, dbLs/mandatory/markUnused) and `UtDiscover` (ZeroConf register/browse/resolve/lookup, ArnDiscover advertise/browse, ArnDiscoverConnector direct host).
+- Verified: Qt 6.6.3 and Qt 5.15.2, 162 + 68 tests pass, repeated runs pass; ASAN and LeakSanitizer clean; ArnBrowser builds.
+- **Found and fixed:**
+  - `ArnItem::doItemUpdate()` emitted `changed(QVariant)` only when `changed(QByteArray)` was connected.
+  - `~ArnScriptWatchdogThread()` waited without `quit()`, so deleting a started `ArnScriptJobs` hung.
+  - QML `MFileIO` read only a `file:` url and wrote only a plain path; now both forms work for all four functions (and `readBytes()` uses `toLocalFile()`).
+  - StdAutoMaster: a Master client object with a Null value didn't get the server value at connect (doc: temporary Slave). The client dropped the server's sync value as an echo to a Master; `doCommandFlux()` now lets it through for an init-slave item.
+  - `~ArnRpc()` didn't delete the receiver method table (leak per ArnRpc/ArnSapi that got a call).
+- **Limitation:** the script job watchdog thread is ready first after the main event loop has run, so an endless loop in `jobInit()` (or the first `jobEnter()`) run from `ArnScriptJobs::start()` is not stopped.
+
 ### P6 – Stale in-source build outputs
 [tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
 **Fix:** `make distclean` (or delete them) in the source dir, and use shadow builds only. Optionally add a note to [doc/Install.md](Install.md).

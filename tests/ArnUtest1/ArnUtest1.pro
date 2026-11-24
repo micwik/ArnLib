@@ -39,6 +39,7 @@ ArnLibCompile {
     ARN += core
     ARN += client
     ARN += qml
+    ARN += scriptjs
     ARN += zeroconf
     #ARN += discover
     include(../../src/ArnLib.pri)
@@ -59,6 +60,12 @@ ArnLibCompile {
 
 
 SOURCES += ArnUtest1.cpp \
+    UtBase.cpp \
+    UtItem.cpp \
+    UtMonitor.cpp \
+    UtSapi.cpp \
+    UtQml.cpp \
+    UtScript.cpp \
     UtLocal.cpp \
     UtRpc.cpp \
     ../common/UtestPeek.cpp

@@ -7,13 +7,15 @@
 
 QObject*  newUtNet();
 QObject*  newUtPersist();
+QObject*  newUtNet2();
+QObject*  newUtDiscover();
 
 int  main( int argc, char* argv[])
 {
     QCoreApplication  app( argc, argv);
     ArnM::setConsoleError( false);
     QList<QObject*>  tests;
-    tests << newUtNet() << newUtPersist();
+    tests << newUtNet() << newUtNet2() << newUtPersist() << newUtDiscover();
     int  status = utRunTests( tests, argc, argv);
     qDeleteAll( tests);
     return status;

@@ -56,6 +56,9 @@ private slots:
     void  testPersistFileLoadSave();
     void  testPersistDb();
     void  testPersistSapiPathTraversal();
+    void  testPersistDbRestart();
+    void  testPersistSapiInfoLs();
+    void  testPersistSapiDb();
 };
 
 
@@ -174,6 +177,124 @@ void  UtPersist::testPersistSapiPathTraversal()
     QVERIFY( !QFile::exists( tmp.path() + "/outside2.txt"));
     QVERIFY( QFile::exists( filesDir + "/" + Arn::convertPath("/ut/pstsapi/inside", Arn::NameF::Relative)));
     ArnM::destroyLink("/ut/pstsapi/");
+}
+
+
+//// A Save mode value comes back from the database after the object is gone
+void  UtPersist::testPersistDbRestart()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    {
+        ArnPersist  persist;
+        persist.setPersistDir( tmp.path() + "/files");
+        QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+        QVERIFY( persist.setMountPoint("/"));
+        ArnItem  it;
+        it.setSaveMode();
+        QVERIFY( it.open("/ut/pstrs/v"));
+        it = "kept";
+        QVERIFY( persist.flush());
+        QTest::qWait( 50);
+    }
+    ArnM::destroyLink("/ut/pstrs/");
+    QTRY_VERIFY_WITH_TIMEOUT( !ArnM::exist("/ut/pstrs/v"), 2000);
+
+    ArnPersist  persist2;
+    persist2.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist2.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist2.setMountPoint("/"));
+    ArnItem  it2;
+    it2.setSaveMode();
+    QVERIFY( it2.open("/ut/pstrs/v"));
+    QTRY_COMPARE_WITH_TIMEOUT( it2.toString(), QString("kept"), 2000);
+    ArnM::destroyLink("/ut/pstrs/");
+}
+
+
+//// Persist service api: info, ls of persist files and flush
+void  UtPersist::testPersistSapiInfoLs()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstls/a"), "1"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstls/sub/b"), "2"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/other/c"), "3"));
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());
+    QStringList  infoR, lsR;
+    QList<bool>  flushR;
+    connect( &req, &ArnPersistSapi::rq_infoR, this, [&infoR]( QString name, QString ver) { infoR << name << ver; });
+    connect( &req, &ArnPersistSapi::rq_lsR, this, [&lsR]( QStringList files) { lsR = files; });
+    connect( &req, &ArnPersistSapi::rq_flushR, this, [&flushR]( bool ok, const QString&) { flushR += ok; });
+
+    emit req.pv_info();
+    QTRY_COMPARE_WITH_TIMEOUT( infoR.size(), 2, 3000);
+    QCOMPARE( infoR.at(0), QString("Arn Persist"));
+
+    emit req.pv_ls("/ut/pstls/");
+    QTRY_VERIFY_WITH_TIMEOUT( !lsR.isEmpty(), 3000);
+    lsR.sort();
+    QCOMPARE( lsR, QStringList() << "/ut/pstls/a" << "/ut/pstls/sub/b");
+
+    emit req.pv_flush();
+    QTRY_COMPARE_WITH_TIMEOUT( flushR, QList<bool>() << true, 3000);
+    ArnM::destroyLink("/ut/pstls/");
+    ArnM::destroyLink("/ut/other/");
+}
+
+
+//// Persist service api: database ls, mandatory and mark unused
+void  UtPersist::testPersistSapiDb()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+    ArnItem  a, b;
+    a.setSaveMode();
+    b.setSaveMode();
+    QVERIFY( a.open("/ut/pstsdb/a"));
+    QVERIFY( b.open("/ut/pstsdb/sub/b"));
+    a = "va";
+    b = "vb";
+    QVERIFY( persist.flush());
+    QTest::qWait( 50);
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());
+    QList<QStringList>  dbLsR, mandLsR;
+    QList<bool>  mandR, unusedR;
+    connect( &req, &ArnPersistSapi::rq_dbLsR, this, [&dbLsR]( QStringList p) { p.sort();  dbLsR += p; });
+    connect( &req, &ArnPersistSapi::rq_dbMandatoryLsR, this, [&mandLsR]( QStringList p) { p.sort();  mandLsR += p; });
+    connect( &req, &ArnPersistSapi::rq_dbMandatoryR, this, [&mandR]( bool ok) { mandR += ok; });
+    connect( &req, &ArnPersistSapi::rq_dbMarkUnusedR, this, [&unusedR]( bool ok) { unusedR += ok; });
+
+    emit req.pv_dbLs("/ut/pstsdb/");
+    QTRY_COMPARE_WITH_TIMEOUT( dbLsR.size(), 1, 3000);
+    QCOMPARE( dbLsR.at(0), QStringList() << "/ut/pstsdb/a" << "/ut/pstsdb/sub/b");
+
+    emit req.pv_dbMandatory("/ut/pstsdb/a", true);
+    QTRY_COMPARE_WITH_TIMEOUT( mandR, QList<bool>() << true, 3000);
+    emit req.pv_dbMandatoryLs("/ut/pstsdb/");
+    QTRY_COMPARE_WITH_TIMEOUT( mandLsR.size(), 1, 3000);
+    QCOMPARE( mandLsR.at(0), QStringList() << "/ut/pstsdb/a");
+
+    emit req.pv_dbMarkUnused("/ut/pstsdb/sub/");
+    QTRY_COMPARE_WITH_TIMEOUT( unusedR, QList<bool>() << true, 3000);
+    emit req.pv_dbLs("/ut/pstsdb/");
+    emit req.pv_dbLs("/ut/pstsdb/", false);
+    QTRY_COMPARE_WITH_TIMEOUT( dbLsR.size(), 3, 3000);
+    QCOMPARE( dbLsR.at(1), QStringList() << "/ut/pstsdb/a");
+    QCOMPARE( dbLsR.at(2), QStringList() << "/ut/pstsdb/sub/b");
+    ArnM::destroyLink("/ut/pstsdb/");
 }
 
 

@@ -76,6 +76,9 @@ directory, and remove old in-source build files there first, they break the buil
 > ArnUtest1/ArnUtest1 && ArnUtest2/ArnUtest2
 ArnUtest1 tests local functionality, ArnUtest2 network (loopback) and persist. Each runs as
 one process, a single test function can be given by name, e.g. `ArnUtest1 testRpcBasic`.
+Test classes: ArnUtest1 has UtBase (paths, Math, XStringMap), UtItem (items, ArnM), UtMonitor,
+UtLocal, UtRpc, UtSapi, UtQml and UtScript. ArnUtest2 has UtNet, UtNet2, UtPersist and
+UtDiscover (ZeroConf, skipped when no mDNS daemon answers).
 When using a shared library it's path has to be known to 
 the run-time linker of your operating system. On Linux systems read
 "man ldconfig" (or google for it). Another option is to use

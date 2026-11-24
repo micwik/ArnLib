@@ -24,15 +24,24 @@ QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-declarations -Wno-deprecated-copy
 
 ArnLibCompile {
     ARN += server
+    ARN += discover
     include(../../src/ArnLib.pri)
     INCLUDEPATH += $$PWD/../../src
 } else {
     error("ArnUtest2 needs ArnLibCompile (uses ArnLib internals)")
 }
 
+!mDnsIntern {
+    win32:CONFIG(release, debug|release): LIBS +=  -ldns_sd
+    else:win32:CONFIG(debug, debug|release): LIBS +=  -ldns_sd
+    else:unix: LIBS += -ldns_sd
+}
+
 SOURCES += ArnUtest2.cpp \
     UtNet.cpp \
+    UtNet2.cpp \
     UtPersist.cpp \
+    UtDiscover.cpp \
     ../common/UtestPeek.cpp
 
 HEADERS += \

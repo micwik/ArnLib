@@ -1,0 +1,521 @@
+// ArnLib unit tests: more ArnServer <-> ArnClient over loopback in this process.
+// Client and server share the one ArnM tree, so a client mounts base/cli/ to base/srv/.
+
+#include "../common/UtestCommon.hpp"
+#include <ArnInc/ArnM.hpp>
+#include <ArnInc/ArnServer.hpp>
+#include <ArnInc/ArnServerRemote.hpp>
+#include <ArnInc/ArnClient.hpp>
+#include <ArnInc/ArnItem.hpp>
+#include <ArnInc/ArnPipe.hpp>
+#include <ArnInc/ArnMonitor.hpp>
+#include <ArnInc/ArnError.hpp>
+#include <ArnInc/XStringMap.hpp>
+#include <ArnInc/ArnLib.hpp>
+#include "ArnSync.hpp"
+#include <QtTest>
+#include <QSignalSpy>
+#include <QPointer>
+
+using Arn::XStringMap;
+typedef ArnClient::ConnectStat  CS;
+typedef ArnSync::MessageType  MT;
+
+
+class UtNet2 : public QObject
+{
+    Q_OBJECT
+
+    ArnServer*  server = nullptr;
+    ArnClient*  client = nullptr;
+    QPointer<ArnServerSession>  session;  // Latest server session
+    QList<int>  stats;
+    QList<int>  loginCodes;
+    QString  loginUser;
+    QString  loginPw;
+
+    bool  isConnected()  const  { return !stats.isEmpty() && (stats.last() == CS::Connected); }
+
+    void  newServer( bool demandLogin = false)
+    {
+        server = new ArnServer( ArnServer::Type::NetSync, this);
+        server->setDemandLogin( demandLogin);
+        server->setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+        server->addAccess("rw", "pw", Arn::Allow::All);
+        server->addAccess("ro", "pw", Arn::Allow::Read);
+        connect( server, &ArnServer::newSession, this, [this]() { session = server->getSession(); });
+    }
+
+    void  newClient( const QString& base = QString(), const QString& user = "rw")
+    {
+        loginUser = user;
+        loginPw   = "pw";
+        client = new ArnClient( this);
+        client->setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+        if (!base.isEmpty())
+            client->addMountPoint( base + "cli/", base + "srv/");
+        connect( client, &ArnClient::connectionStatusChanged, this, [this]( int stat, int) { stats += stat; });
+        connect( client, &ArnClient::loginRequired, this, [this]( int code) {
+            loginCodes += code;
+            if ((code == 0) && !loginUser.isEmpty())
+                client->loginToArn( loginUser, loginPw);
+        });
+    }
+
+    void  connectClient()
+    {
+        client->connectToArn("127.0.0.1", quint16( server->port()));
+    }
+
+    //// Server, client with base mount, connected
+    void  setupConnected( const QString& base, bool demandLogin = false, const QString& user = "rw")
+    {
+        newServer( demandLogin);
+        server->start( 0, QHostAddress::LocalHost);
+        newClient( base, user);
+        connectClient();
+        QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    }
+
+    //// The session path for the only session of ArnServerRemote
+    static QString  sessionPath()
+    {
+        QStringList  sessions = ArnM::items( Arn::pathServerSessions);
+        return sessions.size() == 1 ? Arn::pathServerSessions + sessions.at(0) : QString();
+    }
+
+private slots:
+    void  init();
+    void  cleanup();
+
+    void  testCommands();
+    void  testWhoIAm();
+    void  testChatAndKill();
+    void  testTraffic();
+    void  testReadOnlyUser();
+    void  testFreePath();
+    void  testLoginKeyRounds();
+    void  testSyncMode_data();
+    void  testSyncMode();
+    void  testNullNotSynced();
+    void  testAutoDestroy();
+    void  testDestroyGlobalLocal();
+    void  testAtomicOpNet();
+    void  testBiDirNet();
+    void  testMonitorNet();
+    void  testRegisterClient();
+};
+
+
+void  UtNet2::init()
+{
+    stats.clear();  loginCodes.clear();
+}
+
+
+void  UtNet2::cleanup()
+{
+    if (client) { client->close();  delete client;  client = nullptr; }
+    QTest::qWait( 50);
+    delete server;  server = nullptr;
+    QTest::qWait( 50);
+    ArnM::destroyLink("/ut/net2/");
+}
+
+
+//// ls, get, set and version commands
+void  UtNet2::testCommands()
+{
+    const QString  base = "/ut/net2/cmd/";
+    ArnM::setValue( base + "srv/a", 1);
+    ArnM::setValue( base + "srv/sub/b", 2);
+    setupConnected( QString());
+
+    QSignalSpy  spyLs( client, SIGNAL(replyLs(QStringList,QString)));
+    QSignalSpy  spyGet( client, SIGNAL(replyGet(QString,QString)));
+    QSignalSpy  spyVer( client, SIGNAL(replyVer(QString)));
+
+    client->commandLs( base + "srv/");
+    QTRY_COMPARE_WITH_TIMEOUT( spyLs.count(), 1, 3000);
+    QStringList  items = spyLs.at(0).at(0).toStringList();
+    items.sort();
+    QCOMPARE( items, QStringList() << "a" << "sub/");
+    QCOMPARE( spyLs.at(0).at(1).toString(), QString( base + "srv/"));
+
+    client->commandSet( base + "srv/a", "set by cmd");
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/a"), QString("set by cmd"), 3000);
+
+    client->commandGet( base + "srv/sub/b");
+    QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), 1, 3000);
+    QCOMPARE( spyGet.at(0).at(0).toString(), QString("2"));
+    QCOMPARE( spyGet.at(0).at(1).toString(), QString( base + "srv/sub/b"));
+
+    client->commandVersion();
+    QTRY_COMPARE_WITH_TIMEOUT( spyVer.count(), 1, 3000);
+    QVERIFY( !spyVer.at(0).at(0).toString().isEmpty());
+}
+
+
+//// WhoIAm is exchanged both ways at connect
+void  UtNet2::testWhoIAm()
+{
+    newServer();
+    XStringMap  srvWho;
+    srvWho.add("Name", "UtServer");
+    server->setWhoIAm( srvWho);
+    server->start( 0, QHostAddress::LocalHost);
+    newClient();
+    XStringMap  cliWho;
+    cliWho.add("Name", "UtClient");
+    client->setWhoIAm( cliWho);
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+
+    QTRY_COMPARE_WITH_TIMEOUT( client->remoteWhoIAm().valueString("Name"), QString("UtServer"), 3000);
+    QVERIFY( session);
+    QTRY_COMPARE_WITH_TIMEOUT( session->remoteWhoIAm().valueString("Name"), QString("UtClient"), 3000);
+}
+
+
+//// Chat both ways and kill countdown with abort, via ArnServerRemote
+void  UtNet2::testChatAndKill()
+{
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    ArnServerRemote  remote;
+    remote.startUseServer( server);
+    newClient();
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT( !sessionPath().isEmpty(), 3000);
+    QString  sPath = sessionPath();
+    QVERIFY( session);
+
+    //// Client -> server
+    QSignalSpy  spyMsg( session.data(), SIGNAL(messageReceived(int,QByteArray)));
+    ArnPipe  chatReq;
+    QVERIFY( chatReq.open( sPath + "Chat"));
+    QStringList  chatLog;
+    connect( &chatReq, &ArnPipe::changed, this,
+             [&chatLog]( const QByteArray& t) { chatLog += QString::fromUtf8( t); });
+    client->chatSend("hello server", 2);  // prioType: 1 = prio, 2 = normal
+    QTRY_COMPARE_WITH_TIMEOUT( spyMsg.count(), 1, 3000);
+    QCOMPARE( spyMsg.at(0).at(0).toInt(), int( MT::ChatNormal));
+    QCOMPARE( spyMsg.at(0).at(1).toByteArray(), QByteArray("hello server"));
+    QTRY_VERIFY_WITH_TIMEOUT( chatLog.contains("Client ==>hello server"), 3000);
+
+    //// Server -> client
+    QSignalSpy  spyChat( client, SIGNAL(chatReceived(QString,int)));
+    chatReq = QByteArray("hello client");
+    QTRY_COMPARE_WITH_TIMEOUT( spyChat.count(), 1, 3000);
+    QCOMPARE( spyChat.at(0).at(0).toString(), QString("hello client"));
+    QCOMPARE( spyChat.at(0).at(1).toInt(), 2);  // Normal
+
+    //// Kill countdown, then abort from client
+    ArnItem  kill( sPath + "Kill/value");
+    kill = int( ArnServerRemoteSessionKillMode::Delay60Sec);
+    QTRY_VERIFY_WITH_TIMEOUT( spyChat.count() >= 2, 3000);
+    QVERIFY2( spyChat.last().at(0).toString().contains("countdown started"),
+              qPrintable( spyChat.last().at(0).toString()));
+    QCOMPARE( spyChat.last().at(1).toInt(), 1);  // Prio
+    client->abortKillRequest();
+    QTRY_COMPARE_WITH_TIMEOUT( kill.toInt(), int( ArnServerRemoteSessionKillMode::Off), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT( chatLog.join(" ").contains("Abort request from client"), 3000);
+}
+
+
+//// Traffic counters grow at both ends
+void  UtNet2::testTraffic()
+{
+    const QString  base = "/ut/net2/traffic/";
+    setupConnected( base);
+    quint64  in0 = 0, out0 = 0;
+    QVERIFY( client->getTraffic( in0, out0));
+    QString  data;  // Varied, repeats are compressed by the XStringMap coding
+    for (int i = 0; data.size() < 1000; ++i)
+        data += QString::number( i * 7919);
+    ArnItem  v( base + "cli/v");
+    v = data;
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/v"), data, 3000);
+    quint64  in1 = 0, out1 = 0;
+    QVERIFY( client->getTraffic( in1, out1));
+    QVERIFY( out1 >= out0 + 1000);
+    QVERIFY( in1 > 0);
+    QVERIFY( session);
+    quint64  sIn = 0, sOut = 0;
+    QVERIFY( session->getTraffic( sIn, sOut));
+    QVERIFY( sIn >= 1000);
+}
+
+
+//// A Read only user gets server values but can't write
+void  UtNet2::testReadOnlyUser()
+{
+    const QString  base = "/ut/net2/ro/";
+    ArnM::setValue( base + "srv/v", QString("server"));
+    setupConnected( base, true, "ro");
+    QVERIFY( session);
+    QCOMPARE( session->loginUserName(), QString("ro"));
+    QVERIFY( session->getAllow().is( Arn::Allow::Read));
+    QVERIFY( !session->getAllow().is( Arn::Allow::Write));
+
+    ArnItem  cli( base + "cli/v");
+    QTRY_COMPARE_WITH_TIMEOUT( cli.toString(), QString("server"), 3000);
+    cli = "client";
+    QTest::qWait( 300);
+    QCOMPARE( ArnM::valueString( base + "srv/v"), QString("server"));
+
+    ArnM::setValue( base + "srv/v", QString("server2"));
+    QTRY_COMPARE_WITH_TIMEOUT( cli.toString(), QString("server2"), 3000);
+}
+
+
+//// A free path can be read (get, ls) before login, other paths can't
+void  UtNet2::testFreePath()
+{
+    const QString  base = "/ut/net2/free/";
+    ArnM::setValue( base + "srv/pub/v", QString("public"));
+    ArnM::setValue( base + "srv/secret", QString("secret"));
+    newServer( true);
+    server->addFreePath( base + "srv/pub/");
+    QVERIFY( server->freePaths().contains( base + "srv/pub/"));  // Also the default Legal path
+    server->start( 0, QHostAddress::LocalHost);
+    newClient( QString(), QString());  // No login
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( loginCodes.contains( 0), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT( client->freePaths().contains( base + "srv/pub/"), 3000);
+
+    QSignalSpy  spyGet( client, SIGNAL(replyGet(QString,QString)));
+    QSignalSpy  spyLs( client, SIGNAL(replyLs(QStringList,QString)));
+    client->commandGet( base + "srv/pub/v");
+    QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), 1, 3000);
+    QCOMPARE( spyGet.at(0).at(0).toString(), QString("public"));
+    client->commandLs( base + "srv/pub/");
+    QTRY_COMPARE_WITH_TIMEOUT( spyLs.count(), 1, 3000);
+    QCOMPARE( spyLs.at(0).at(0).toStringList(), QStringList() << "v");
+
+    client->commandGet( base + "srv/secret");
+    QTest::qWait( 300);
+    for (int i = 0; i < spyGet.count(); ++i)
+        QVERIFY( spyGet.at(i).at(0).toString() != "secret");
+    QVERIFY( !isConnected());
+}
+
+
+//// Server rounds below the client minimum are refused (code 5), ok after lowering the minimum
+void  UtNet2::testLoginKeyRounds()
+{
+    newServer( true);
+    server->setLoginKeyRounds( 5000);
+    QCOMPARE( server->loginKeyRounds(), 5000);
+    server->start( 0, QHostAddress::LocalHost);
+    newClient();
+    QCOMPARE( client->loginKeyRoundsMin(), int( Arn::loginKeyRoundsDefault));
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( loginCodes.contains( 5), 8000);
+    QVERIFY( !isConnected());
+    client->close();
+    delete client;  client = nullptr;
+
+    stats.clear();  loginCodes.clear();
+    newClient();
+    client->setLoginKeyRoundsMin( 5000);
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+}
+
+
+void  UtNet2::testSyncMode_data()
+{
+    QTest::addColumn<int>("mode");
+    QTest::addColumn<bool>("cliMaster");      // setMaster() on the client item
+    QTest::addColumn<bool>("cliUpdate");      // Client local update before connect
+    QTest::addColumn<QString>("expect");      // Value at both ends after connect
+
+    QTest::newRow("std no update")    << int( ArnClient::SyncMode::StdAutoMaster)  << false << false << "srv";
+    QTest::newRow("std local update") << int( ArnClient::SyncMode::StdAutoMaster)  << false << true  << "cli";
+    QTest::newRow("std master")       << int( ArnClient::SyncMode::StdAutoMaster)  << true  << true  << "cli";
+    QTest::newRow("explicit update")  << int( ArnClient::SyncMode::ExplicitMaster) << false << true  << "srv";
+    QTest::newRow("explicit master")  << int( ArnClient::SyncMode::ExplicitMaster) << true  << true  << "cli";
+    QTest::newRow("implicit update")  << int( ArnClient::SyncMode::ImplicitMaster) << false << true  << "cli";
+}
+
+
+//// Who wins at connect when both ends have a value (doc: ClientSyncMode)
+void  UtNet2::testSyncMode()
+{
+    QFETCH( int, mode);  QFETCH( bool, cliMaster);  QFETCH( bool, cliUpdate);  QFETCH( QString, expect);
+    const QString  base = "/ut/net2/smode/";
+    ArnM::setValue( base + "srv/v", QString("srv"));
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    newClient( base);
+    client->setSyncMode( ArnClient::SyncMode::fromInt( mode));
+    QCOMPARE( int( client->syncMode().e), mode);
+
+    ArnItem  cli;
+    if (cliMaster)  cli.setMaster();
+    QVERIFY( cli.open( base + "cli/v"));
+    if (cliUpdate)  cli = "cli";
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_COMPARE_WITH_TIMEOUT( cli.toString(), expect, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/v"), expect, 3000);
+    QTest::qWait( 100);
+    QCOMPARE( cli.toString(), expect);
+    QCOMPARE( ArnM::valueString( base + "srv/v"), expect);
+}
+
+
+//// StdAutoMaster: a Null client value doesn't overwrite the server, server Null takes the client value
+void  UtNet2::testNullNotSynced()
+{
+    const QString  base = "/ut/net2/null/";
+    ArnM::setValue( base + "srv/a", QString("srvA"));
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    newClient( base);
+    ArnItem  a;
+    a.setMaster();  // Master, but Null: temporary slave
+    QVERIFY( a.open( base + "cli/a"));
+    ArnItem  b;
+    b.setMaster();
+    QVERIFY( b.open( base + "cli/b"));
+    b = "cliB";     // Server has nothing (Null)
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_COMPARE_WITH_TIMEOUT( a.toString(), QString("srvA"), 3000);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/b"), QString("cliB"), 3000);
+    QCOMPARE( ArnM::valueString( base + "srv/a"), QString("srvA"));
+}
+
+
+//// AutoDestroy item: the server object is destroyed when the client closes
+void  UtNet2::testAutoDestroy()
+{
+    const QString  base = "/ut/net2/autod/";
+    setupConnected( base);
+    ArnItem  ad;
+    ad.setAutoDestroy();
+    QVERIFY( ad.open( base + "cli/ad"));
+    QVERIFY( ad.isAutoDestroy());
+    ad = "x";
+    ArnItem  keep( base + "cli/keep");
+    keep = "y";
+    QTRY_VERIFY_WITH_TIMEOUT( ArnM::exist( base + "srv/ad"), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT( ArnM::exist( base + "srv/keep"), 3000);
+
+    client->close();
+    QTRY_VERIFY_WITH_TIMEOUT( !ArnM::exist( base + "srv/ad"), 3000);
+    QVERIFY( ArnM::exist( base + "srv/keep"));
+}
+
+
+//// Global destroy at the client also destroys at the server, local destroy doesn't
+void  UtNet2::testDestroyGlobalLocal()
+{
+    const QString  base = "/ut/net2/destr/";
+    setupConnected( base);
+    ArnItem  g( base + "cli/g");
+    ArnItem  l( base + "cli/l");
+    g = 1;
+    l = 2;
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/g"), 1, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/l"), 2, 3000);
+
+    ArnM::destroyLink( base + "cli/g");
+    QTRY_VERIFY_WITH_TIMEOUT( !ArnM::exist( base + "srv/g"), 3000);
+    ArnM::destroyLinkLocal( base + "cli/l");
+    QTest::qWait( 300);
+    QVERIFY( !ArnM::exist( base + "cli/l"));
+    QVERIFY( ArnM::exist( base + "srv/l"));
+
+    //// Server side destroy reaches the client
+    ArnItem  s( base + "cli/s");
+    s = 3;
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/s"), 3, 3000);
+    ArnM::destroyLink( base + "srv/s");
+    QTRY_VERIFY_WITH_TIMEOUT( !s.isOpen(), 3000);
+}
+
+
+//// Atomic ops from the client are done at the server object
+void  UtNet2::testAtomicOpNet()
+{
+    const QString  base = "/ut/net2/atom/";
+    ArnM::setValue( base + "srv/v", 0x0F);
+    setupConnected( base);
+    ArnItem  cli( base + "cli/v");
+    QTRY_COMPARE_WITH_TIMEOUT( cli.toInt(), 0x0F, 3000);
+
+    cli.setBits( 0xF0, 0x30);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/v"), 0x3F, 3000);
+    cli.addValue( 1);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/v"), 0x40, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT( cli.toInt(), 0x40, 3000);
+}
+
+
+//// BiDir object: requester at the client, provider at the server
+void  UtNet2::testBiDirNet()
+{
+    const QString  base = "/ut/net2/bidir/";
+    setupConnected( base);
+    ArnItem  pv( base + "srv/v!");
+    pv.setIgnoreSameValue( false);
+    ArnItem  req;
+    QVERIFY( req.open( base + "cli/v"));
+    req.setBiDirMode();
+    QTRY_VERIFY_WITH_TIMEOUT( pv.isBiDirMode(), 3000);
+
+    req = "request";
+    QTRY_COMPARE_WITH_TIMEOUT( pv.toString(), QString("request"), 3000);
+    pv = "answer";
+    QTRY_COMPARE_WITH_TIMEOUT( req.toString(), QString("answer"), 3000);
+}
+
+
+//// ArnMonitor via the client sees server side children
+void  UtNet2::testMonitorNet()
+{
+    const QString  base = "/ut/net2/mon/";
+    ArnM::setValue( base + "srv/old", 1);
+    setupConnected( base);
+    ArnMonitor  mon;
+    QSignalSpy  spyFound( &mon, SIGNAL(arnChildFound(QString)));
+    QSignalSpy  spyDel( &mon, SIGNAL(arnChildDeleted(QString)));
+    QVERIFY( mon.start( base + "cli/", client));
+    QCOMPARE( mon.client(), client);
+
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 1, 3000);
+    QCOMPARE( spyFound.at(0).at(0).toString(), QString( base + "cli/old"));
+
+    ArnM::setValue( base + "srv/new", 2);
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 2, 3000);
+    QCOMPARE( spyFound.at(1).at(0).toString(), QString( base + "cli/new"));
+
+    ArnM::destroyLink( base + "srv/old");
+    QTRY_COMPARE_WITH_TIMEOUT( spyDel.count(), 1, 3000);
+    QCOMPARE( spyDel.at(0).at(0).toString(), QString( base + "cli/old"));
+}
+
+
+//// registerClient makes the client available by id
+void  UtNet2::testRegisterClient()
+{
+    ArnClient  c;
+    QVERIFY( !ArnClient::getClient("utNet2Client"));
+    c.registerClient("utNet2Client");
+    QCOMPARE( c.id(), QString("utNet2Client"));
+    QCOMPARE( ArnClient::getClient("utNet2Client"), &c);
+
+    ArnMonitor  mon;
+    mon.setClient("utNet2Client");
+    QCOMPARE( mon.client(), &c);
+    QCOMPARE( mon.clientId(), QString("utNet2Client"));
+}
+
+
+QObject*  newUtNet2()  { return new UtNet2; }
+
+#include "UtNet2.moc"
