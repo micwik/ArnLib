@@ -39,6 +39,7 @@ ArnLibCompile {
     ARN += core
     ARN += client
     ARN += qml
+    ARN += zeroconf
     #ARN += discover
     include(../../src/ArnLib.pri)
     INCLUDEPATH += $$PWD/../../src
@@ -57,8 +58,12 @@ ArnLibCompile {
 }
 
 
-SOURCES += ArnUtest1.cpp
+SOURCES += ArnUtest1.cpp \
+    UtLocal.cpp \
+    UtRpc.cpp \
+    ../common/UtestPeek.cpp
 DEFINES += SRCDIR=\\\"$$PWD/\\\"
 
 HEADERS += \
-    TestMQFlags.hpp
+    TestMQFlags.hpp \
+    ../common/UtestCommon.hpp

@@ -1,4 +1,5 @@
 #include "TestMQFlags.hpp"
+#include "../common/UtestCommon.hpp"
 #include <ArnInc/ArnM.hpp>
 #include <ArnInc/ArnBasicItem.hpp>
 #include <ArnInc/ArnItem.hpp>
@@ -601,6 +602,19 @@ void  ArnUtest1Sub::monChildFound( const QString& path)
 }
 
 
-QTEST_MAIN(ArnUtest1)
+QObject*  newUtLocal();
+QObject*  newUtRpc();
+
+//// All test classes run in this one process, one after another
+int  main( int argc, char* argv[])
+{
+    QCoreApplication  app( argc, argv);
+    ArnUtest1  t1;
+    QList<QObject*>  tests;
+    tests << &t1 << newUtLocal() << newUtRpc();
+    int  status = utRunTests( tests, argc, argv);
+    qDeleteAll( tests.mid(1));
+    return status;
+}
 
 #include "ArnUtest1.moc"

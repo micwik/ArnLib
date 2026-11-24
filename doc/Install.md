@@ -70,8 +70,12 @@ The easiest way of installing this library, is to let it be placed in a standard
 for librarys and includes, e.g. /usr/lib and /usr/include/ArnInc.
 Install paths can be changed with `qmake PREFIX=/opt/arn` (headers in $PREFIX/include/ArnInc,
 library in $PREFIX/lib64 or $PREFIX/lib) and `LIBDIR=...` for the library only.
-Build the tests (tests/ArnUtest1) in a separate (shadow) build directory, and remove old
-in-source build files there first, they break the build.
+Build the tests (tests/tests.pro, i.e. ArnUtest1 and ArnUtest2) in a separate (shadow) build
+directory, and remove old in-source build files there first, they break the build:
+> mkdir build-tests && cd build-tests && qmake ../tests/tests.pro && make <Br>
+> ArnUtest1/ArnUtest1 && ArnUtest2/ArnUtest2
+ArnUtest1 tests local functionality, ArnUtest2 network (loopback) and persist. Each runs as
+one process, a single test function can be given by name, e.g. `ArnUtest1 testRpcBasic`.
 When using a shared library it's path has to be known to 
 the run-time linker of your operating system. On Linux systems read
 "man ldconfig" (or google for it). Another option is to use

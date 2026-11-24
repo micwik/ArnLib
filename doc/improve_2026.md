@@ -57,7 +57,7 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
 - [x] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
 - [x] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
-- [ ] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
+- [x] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
 - [x] **P6** Stale in-source Qt5 build outputs break Qt6 shadow builds of the tests – [tests/ArnUtest1/](../tests/ArnUtest1/)
 
 ---
@@ -443,6 +443,14 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 - Loopback `ArnServer` ↔ `ArnClient`: sync, login OK/fail, encrypt policy.
 - Non-ASCII string round-trip through `arnExport`/`arnImport` (H7).
 - Run the tests on Qt5 and Qt6 (Qt 6.6.3 / `qmake6` is available on the dev machine) and, if possible, on a Qt4 toolchain.
+
+**Done:** [tests/tests.pro](../tests/tests.pro) builds two QtTest programs, each running all its test classes in one process ([tests/common/UtestCommon.hpp](../tests/common/UtestCommon.hpp) `utRunTests`):
+- **ArnUtest1** (local): the old tests plus `UtLocal` (XStringMap malformed/fuzz C2, UTF-8 export H7, export decode, variant import M9, compat helpers P2, setValue Master L6, rand L8, remote regexp check M8, ZeroConf TXT L7, setThreaded/bidir M10, thread proxy stress M3, pipe sequence, valve, depend) and `UtRpc` (positional/named/default args, `$help`, 11+ args C3, IncludeSender M12, binary args M9, heartbeat L2).
+- **ArnUtest2** (network over loopback and persist): sync both ways, login, encrypt policy, own certificate H1 (test-only cert in `tests/ArnUtest2/certs/`), noLoginNets M11, client without key M7, receive line limit H5, get without Create H6, clearArnList M1, mount points M2, dead queue items M4, queue number wrap M5, pipe overwrite/regexp/queue limit M8, client close/delete/reconnect L9, ServerRemote M13, persist file load/save M6, persist DB, persist sapi path traversal C4.
+- A few tests reach internals through [tests/common/UtestPeek.cpp](../tests/common/UtestPeek.cpp), the only test file using `#define private public`.
+- Verified: Qt 6.6.3 and Qt 5.15.2, 70 + 38 tests pass, repeated runs pass; ASAN clean (ArnUtest1 needs `ASAN_OPTIONS=allocator_may_return_null=1` for the huge-count reserve in the M9 test).
+- **Found by the tests:** on Qt5, a named RPC call with a missing `int` argument got an uninitialized value (Qt5 `QMetaType::create()` default-initializes basic types). Fixed in `Arn::metaTypeCreate()`, which now value-initializes on Qt4/5.
+- Saved for later (need several processes or special builds): ArnM first use from other threads (L5), the build without the ArnLib resource (M7), MITM proxy tests.
 
 ### P6 – Stale in-source build outputs
 [tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
