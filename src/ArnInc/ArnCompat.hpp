@@ -135,14 +135,22 @@ inline QVariant  variantOfType( int typeId)
 #endif
 }
 
+//! Create a copy of _copy_, or a value initialized (e.g. 0 for int) instance when _copy_ is null
 inline void*  metaTypeCreate( int typeId, const void* copy = arnNullptr)
 {
 #if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
     return QMetaType( typeId).create( copy);
-#elif QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
-    return QMetaType::create( typeId, copy);
 #else
+    QVariant  def;
+    if (!copy) {  // Qt4/5 create() leaves basic types (int ...) uninitialized, copy a default value
+        def  = QVariant( QVariant::Type( typeId));
+        copy = def.constData();
+    }
+#  if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
+    return QMetaType::create( typeId, copy);
+#  else
     return QMetaType::construct( typeId, copy);
+#  endif
 #endif
 }
 
