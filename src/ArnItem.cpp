@@ -526,7 +526,7 @@ void  ArnItem::doItemUpdate( const ArnLinkHandle& handleData)
     if (d->_emitChangedByteArray) {
         emit changed( toByteArray());
     }
-    if (d->_emitChangedByteArray) {
+    if (d->_emitChangedVariant) {
         emit changed( toVariant());
     }
     resetOnlyEcho();  // Nothing else yet ...
