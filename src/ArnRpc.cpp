@@ -206,6 +206,7 @@ ArnRpc::ArnRpc( ArnRpcPrivate& dd, QObject* parent)
 
 ArnRpc::~ArnRpc()
 {
+    deleteReceiverMethodsParam();
     delete d_ptr;
 }
 
