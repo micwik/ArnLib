@@ -186,6 +186,7 @@ ArnScriptWatchdogThread::ArnScriptWatchdogThread( QObject* parent)
 
 ArnScriptWatchdogThread::~ArnScriptWatchdogThread()
 {
+    quit();  // Stop the event loop (exec) before waiting for the thread to end
     wait();
 }
 
