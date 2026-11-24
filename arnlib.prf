@@ -78,6 +78,8 @@ contains(ARN, client) {
 }
 
 
+# Also in src/ArnLib.pri (keep in sync): this file is installed alone and is used without ArnLib
+# sources. This copy keeps a choice already made by arnlib_conf.pri.
 contains(ARN, scriptauto) {
     !contains(ARN, scriptjs) : !contains(ARN, script) {
         lessThan(QT_MAJOR_VERSION, 5) | lessThan(QT_MAJOR_VERSION, 6):lessThan(QT_MINOR_VERSION, 14) {

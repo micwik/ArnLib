@@ -19,6 +19,10 @@ CONFIG   -= app_bundle
 
 TEMPLATE = app
 
+!equals(PWD, $$OUT_PWD):exists($$PWD/ArnUtest1.moc) {
+    warning("Stale in-source build files in $$PWD (e.g. ArnUtest1.moc) break this build, run 'make distclean' there or delete them")
+}
+
 QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-declarations -Wno-deprecated-copy
 
 greaterThan(QT_MAJOR_VERSION, 5) {

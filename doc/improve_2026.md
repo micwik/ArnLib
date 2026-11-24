@@ -56,9 +56,9 @@ Tick the items you want done. IDs refer to the [details](#details) sections.
 - [x] **P1** `auto` range-for breaks Qt4/C++98 builds – [src/ArnSync.cpp:2013](../src/ArnSync.cpp#L2013)
 - [x] **P2** Qt6-deprecated APIs hidden by `-Wno-deprecated-declarations` – [ArnLib.pro:24](../ArnLib.pro#L24)
 - [x] **P3** `core5compat` forced on Qt6, probably unneeded – [src/ArnLib.pri:10](../src/ArnLib.pri#L10)
-- [ ] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
+- [x] **P4** Install paths hard-coded, GCC-only flags, duplicated qmake logic – [ArnLib.pro:80](../ArnLib.pro#L80)
 - [ ] **P5** Missing tests for network, login, persist, RPC and malformed input – [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp)
-- [ ] **P6** Stale in-source Qt5 build outputs break Qt6 shadow builds of the tests – [tests/ArnUtest1/](../tests/ArnUtest1/)
+- [x] **P6** Stale in-source Qt5 build outputs break Qt6 shadow builds of the tests – [tests/ArnUtest1/](../tests/ArnUtest1/)
 
 ---
 
@@ -432,6 +432,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 - The `scriptauto` logic is duplicated in [src/ArnLib.pri](../src/ArnLib.pri) and [arnlib.prf](../arnlib.prf). Keep one copy.
 
 **Done (portability):** the warning flags are only set for gcc/clang (`!win32-msvc*:!msvc`), and the unix install paths use `PREFIX` (default `/usr`) and `LIBDIR` (default `$PREFIX/lib64` or `$PREFIX/lib`), same result as before without them ([doc/Install.md](Install.md)). Still open (maintenance): `write_file(arnlib_conf.pri)` into the source tree and the duplicated `scriptauto` logic.
+**Done (maintenance):** `arnlib_conf.pri` is written to `$$OUT_PWD` and installed from there, so shadow builds no longer write into the source tree. The `scriptauto` logic is kept in both files on purpose (`arnlib.prf` is installed alone, and keeps a choice from `arnlib_conf.pri`), with a keep-in-sync comment in each.
 
 ### P5 – Tests
 [tests/ArnUtest1/ArnUtest1.cpp](../tests/ArnUtest1/ArnUtest1.cpp) covers MQFlags, XStringMap, events, items and QML only. Suggested additions:
@@ -446,6 +447,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 ### P6 – Stale in-source build outputs
 [tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
 **Fix:** `make distclean` (or delete them) in the source dir, and use shadow builds only. Optionally add a note to [doc/Install.md](Install.md).
+**Done:** the 85 stale files were removed (`ArnUtest1.pro.user` kept), a Qt6 shadow build of ArnUtest1 now builds and passes. [ArnUtest1.pro](../tests/ArnUtest1/ArnUtest1.pro) warns when a stale `ArnUtest1.moc` is found in the source dir, and [doc/Install.md](Install.md) has a note.
 
 ---
 

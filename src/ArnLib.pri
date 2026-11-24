@@ -105,6 +105,8 @@ ArnRealFloat {
 }
 
 
+# Also in arnlib.prf (keep in sync): arnlib.prf is installed alone and is used without ArnLib
+# sources. The arnlib.prf copy keeps a choice already made by arnlib_conf.pri.
 contains(ARN, scriptauto) {
     lessThan(QT_MAJOR_VERSION, 5) | lessThan(QT_MAJOR_VERSION, 6):lessThan(QT_MINOR_VERSION, 14) {
         ARN += script
