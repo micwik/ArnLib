@@ -59,6 +59,7 @@ SOURCES += ArnTestAll.cpp \
     $$UT2/ArnUtest2.cpp \
     $$UT2/UtNet.cpp \
     $$UT2/UtNet2.cpp \
+    $$UT2/UtMitm.cpp \
     $$UT2/UtPersist.cpp \
     $$FT1/ArnFTest1.cpp \
     $$FT1/FtArnM.cpp \

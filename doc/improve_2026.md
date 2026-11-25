@@ -152,6 +152,7 @@ Line 758 also skips spaces without checking `startPos < size`.
   - Verified login with own certificate; plain login by policy; `noLoginNets`; legacy version 1 login; wrong password.
   - MITM with the built-in key, with another certificate, with a dropped server proof, with a changed `fp`, with stripped encryption, and with a version downgrade: all detected as Attack on the server (and as code 6 on the client, except when the proof was dropped).
   - A forged seq 4 confirmation is rejected.
+  - These are now unit tests in ArnUtest2 `UtMitm` (in-process MITM proxy), together with the version rules, login delay, PBKDF2 and key rounds tests of H4.
 
 ### H2 – `ArnLinkHandle` null `this`
 **Where:** [src/ArnLinkHandle.cpp:40-160](../src/ArnLinkHandle.cpp#L40) (`null()` returns `*nullPtr()`)
@@ -452,7 +453,7 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 - A few tests reach internals through [tests/common/UtestPeek.cpp](../tests/common/UtestPeek.cpp), the only test file using `#define private public`.
 - Verified: Qt 6.6.3 and Qt 5.15.2, 70 + 38 tests pass, repeated runs pass; ASAN clean (ArnUtest1 needs `ASAN_OPTIONS=allocator_may_return_null=1` for the huge-count reserve in the M9 test).
 - **Found by the tests:** on Qt5, a named RPC call with a missing `int` argument got an uninitialized value (Qt5 `QMetaType::create()` default-initializes basic types). Fixed in `Arn::metaTypeCreate()`, which now value-initializes on Qt4/5.
-- Saved for later (need several processes or special builds): MITM proxy tests. The L5 tests (ArnM first use from other threads) and the M7 build without the ArnLib resource are done in ArnFTest1.
+- Saved for later: nothing left. The L5 tests (ArnM first use from other threads) and the M7 build without the ArnLib resource are done in ArnFTest1, the MITM proxy tests in ArnUtest2 `UtMitm`.
 
 **More tests:** new test classes for the major aspects of the other classes, still one process per program:
 - **ArnUtest1:** `UtBase` (path helpers, Math, XStringMap edit/lookup/enum/convert, ArnLinkHandle, enum texts), `UtItem` (value types, changed signals, ignore same/echo, delay, modes, template, uncrossed, uuid/folder open, folder signals, atomic ops, destroy, pipe pair, ArnAdaptItem also from a thread, ArnM values/tree/files/error log), `UtMonitor` (found, created, deleted, mode changed, reStart, closed), `UtSapi` (ArnSapi call/reply, types, no_queue, batchConnectFrom, default call, default path, text; ArnRpc invoke, named args, sequence), `UtQml` (ArnItem, Arn singleton, XStringMap, ArnMonitor and MFileIO in a QQmlEngine), `UtScript` (JS ArnItem/arn/changed/template/addObject/errors, ArnScriptJobs job and watchdog).

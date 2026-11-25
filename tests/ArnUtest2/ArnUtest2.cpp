@@ -8,12 +8,13 @@
 QObject*  newUtNet();
 QObject*  newUtNet2();
 QObject*  newUtPersist();
+QObject*  newUtMitm();
 
 //// The test classes of ArnUtest2, in run order (also used by ArnTestAll)
 QList<QObject*>  arnUtest2Tests()
 {
     QList<QObject*>  tests;
-    tests << newUtNet() << newUtNet2() << newUtPersist();
+    tests << newUtNet() << newUtNet2() << newUtMitm() << newUtPersist();
     return tests;
 }
 

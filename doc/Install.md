@@ -81,7 +81,8 @@ mDNS daemon. It is switched on in tests/ArnUtestConf.pri, comment out `CONFIG +=
 on a PC without them. ArnTestAll runs all the tests of the built programs in one program.
 Each runs as one process, a single test function can be given by name, e.g. `ArnTestAll testRpcBasic`.
 Test classes: ArnUtest1 has UtBase (paths, Math, XStringMap), UtItem (items, ArnM), UtMonitor,
-UtLocal, UtRpc, UtSapi, UtQml and UtScript. ArnUtest2 has UtNet, UtNet2 and UtPersist.
+UtLocal, UtRpc, UtSapi, UtQml and UtScript. ArnUtest2 has UtNet, UtNet2, UtMitm (login security
+with a man in the middle proxy) and UtPersist.
 ArnUtest3 has UtDiscover (ZeroConf TXT, register/browse/resolve, ArnDiscover; the network tests
 are skipped when no mDNS daemon answers).
 ArnFTest1 has function tests that start helper programs (built next to it), one fresh process per

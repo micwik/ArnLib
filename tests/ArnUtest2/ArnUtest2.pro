@@ -1,4 +1,5 @@
-# ArnLib unit tests 2: network (ArnServer <-> ArnClient over loopback) and persist.
+# ArnLib unit tests 2: network (ArnServer <-> ArnClient over loopback), login security with a
+# man in the middle proxy, and persist.
 # All tests run in this one process.
 
 CONFIG += ArnLibCompile
@@ -30,11 +31,12 @@ ArnLibCompile {
 SOURCES += ArnUtest2.cpp \
     UtNet.cpp \
     UtNet2.cpp \
+    UtMitm.cpp \
     UtPersist.cpp \
     ../common/UtestPeek.cpp
 
 HEADERS += \
     ../common/UtestCommon.hpp
 
-# Test-only self-signed certificate and key, used for the own server certificate tests
+# Test-only self-signed certificates and keys, used for the own server certificate and MITM tests
 DEFINES += UT_CERTDIR=\\\"$$PWD/certs/\\\"
