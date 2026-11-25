@@ -1,4 +1,4 @@
-// Common helpers for the ArnLib unit tests (ArnUtest1, ArnUtest2)
+// Common helpers for the ArnLib tests (ArnUtest1/2/3, ArnFTest1, ArnTestAll)
 
 #ifndef UTESTCOMMON_HPP
 #define UTESTCOMMON_HPP
@@ -15,6 +15,9 @@
 #include <QThread>
 #include <QEventLoop>
 #include <QCoreApplication>
+#include <QProcess>
+#include <QFileInfo>
+#include <QMap>
 #include <functional>
 #include <cstdio>
 
@@ -106,6 +109,49 @@ inline void  utRunInThread( std::function<void()> fn)
     th->wait();
     delete th;
 }
+
+
+//// Run a function test helper program, results from its "FT key=value" stdout lines.
+/// Returns false with failText at a missing helper ("Helper not found: ..."), timeout or crash.
+inline bool  utRunHelper( const QString& path, const QStringList& args, QMap<QString,int>& out,
+                          QString& err, int& exitCode, QString& failText, int timeoutMs = 15000)
+{
+    if (!QFileInfo( path).isExecutable()) {
+        failText = "Helper not found: " + path;
+        return false;
+    }
+    QProcess  proc;
+    proc.start( path, args);
+    if (!proc.waitForFinished( timeoutMs)) {
+        proc.kill();
+        proc.waitForFinished( 2000);
+        failText = "Helper timeout, args=" + args.join(" ");
+        return false;
+    }
+    if (proc.exitStatus() != QProcess::NormalExit) {
+        failText = "Helper crashed, args=" + args.join(" ");
+        return false;
+    }
+    exitCode = proc.exitCode();
+    err = QString::fromUtf8( proc.readAllStandardError());
+    foreach (const QByteArray& line, proc.readAllStandardOutput().split('\n')) {
+        if (!line.startsWith("FT "))  continue;
+        int  eq = line.indexOf('=');
+        if (eq < 0)  continue;
+        out.insert( QString::fromUtf8( line.mid( 3, eq - 3)), line.mid( eq + 1).toInt());
+    }
+    return true;
+}
+
+//// Run a helper in a test function: skip when the helper is missing, fail at timeout or crash
+#define UT_RUN_HELPER( path, args, out, err, exitCode) \
+    do { \
+        QString  utFailText_; \
+        if (!utRunHelper( path, args, out, err, exitCode, utFailText_)) { \
+            if (utFailText_.startsWith("Helper not found"))  QSKIP( qPrintable( utFailText_)); \
+            QFAIL( qPrintable( utFailText_)); \
+        } \
+    } while (0)
 
 
 //// Run several QtTest classes in this one process.

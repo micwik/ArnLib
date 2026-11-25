@@ -62,6 +62,7 @@ SOURCES += ArnTestAll.cpp \
     $$UT2/UtPersist.cpp \
     $$FT1/ArnFTest1.cpp \
     $$FT1/FtArnM.cpp \
+    $$FT1/FtSslNoRes.cpp \
     ../common/UtestPeek.cpp
 
 HEADERS += \
@@ -71,10 +72,13 @@ HEADERS += \
 # Test-only self-signed certificate and key, used for the own server certificate tests
 DEFINES += UT_CERTDIR=\\\"$$UT2/certs/\\\"
 
-# The helper program of ArnFTest1, built by tests.pro next to this one
+# The helper programs of ArnFTest1, built by tests.pro next to this one
 FT_PROC = $$OUT_PWD/../ArnFTestProc/ArnFTestProc
+FT_NORES = $$OUT_PWD/../ArnFTestNoRes/ArnFTestNoRes
 win32: FT_PROC = $${FT_PROC}.exe
+win32: FT_NORES = $${FT_NORES}.exe
 DEFINES += FT_PROCPATH=\\\"$$FT_PROC\\\"
+DEFINES += FT_NORESPATH=\\\"$$FT_NORES\\\"
 
 ArnUtest3 {
     DEFINES += ARNUTEST3

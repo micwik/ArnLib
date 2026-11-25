@@ -3,46 +3,12 @@
 
 #include "../common/UtestCommon.hpp"
 #include <QtTest>
-#include <QProcess>
-#include <QFileInfo>
 #include <QMap>
 
 
 class FtArnM : public QObject
 {
     Q_OBJECT
-
-    //// Run the helper in mode, results from its "FT key=value" lines
-    static bool  runProc( const QString& mode, QMap<QString,int>& out, QString& err, int& exitCode,
-                          QString& failText)
-    {
-        QString  procPath = QString::fromUtf8( FT_PROCPATH);
-        if (!QFileInfo( procPath).isExecutable()) {
-            failText = "Helper not found: " + procPath;
-            return false;
-        }
-        QProcess  proc;
-        proc.start( procPath, QStringList() << mode);
-        if (!proc.waitForFinished( 15000)) {
-            proc.kill();
-            proc.waitForFinished( 2000);
-            failText = "Helper timeout, mode=" + mode;
-            return false;
-        }
-        if (proc.exitStatus() != QProcess::NormalExit) {
-            failText = "Helper crashed, mode=" + mode;
-            return false;
-        }
-        exitCode = proc.exitCode();
-        err = QString::fromUtf8( proc.readAllStandardError());
-        foreach (const QByteArray& line, proc.readAllStandardOutput().split('\n')) {
-            if (!line.startsWith("FT "))  continue;
-            int  eq = line.indexOf('=');
-            if (eq < 0)  continue;
-            out.insert( QString::fromUtf8( line.mid( 3, eq - 3)), line.mid( eq + 1).toInt());
-        }
-        return true;
-    }
 
 private slots:
     void  testFirstUseWorker();
@@ -56,12 +22,9 @@ private slots:
 void  FtArnM::testFirstUseWorker()
 {
     QMap<QString,int>  out;
-    QString  err, failText;
+    QString  err;
     int  exitCode = -1;
-    if (!runProc("worker", out, err, exitCode, failText)) {
-        if (failText.startsWith("Helper not found"))  QSKIP( qPrintable( failText));
-        QFAIL( qPrintable( failText));
-    }
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "worker", out, err, exitCode);
     QCOMPARE( exitCode, 0);
     QCOMPARE( out.value("warn", -1), 1);            // Warned once
     QCOMPARE( out.value("arnThreadIsApp", -1), 1);  // ArnM moved to the app thread
@@ -77,12 +40,9 @@ void  FtArnM::testFirstUseWorker()
 void  FtArnM::testFirstUseBeforeApp()
 {
     QMap<QString,int>  out;
-    QString  err, failText;
+    QString  err;
     int  exitCode = -1;
-    if (!runProc("beforeApp", out, err, exitCode, failText)) {
-        if (failText.startsWith("Helper not found"))  QSKIP( qPrintable( failText));
-        QFAIL( qPrintable( failText));
-    }
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "beforeApp", out, err, exitCode);
     QCOMPARE( exitCode, 0);
     QCOMPARE( out.value("warn", -1), 0);
     QCOMPARE( out.value("arnThreadIsApp", -1), 1);
@@ -107,12 +67,9 @@ void  FtArnM::testCleanExit()
 {
     QFETCH( QString, mode);
     QMap<QString,int>  out;
-    QString  err, failText;
+    QString  err;
     int  exitCode = -1;
-    if (!runProc( mode, out, err, exitCode, failText)) {
-        if (failText.startsWith("Helper not found"))  QSKIP( qPrintable( failText));
-        QFAIL( qPrintable( failText));
-    }
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << mode, out, err, exitCode);
     QCOMPARE( exitCode, 0);
     QVERIFY( out.contains("legal"));  // Ran to the end
     const char*  badTexts[] = { "Timers cannot", "QThread: Destroyed", "QObject::killTimer",

@@ -1,0 +1,4 @@
+ArnFTestNoRes
+moc_*
+*.moc
+qrc_*

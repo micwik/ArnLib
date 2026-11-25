@@ -1,5 +1,6 @@
-# ArnLib function tests 1: tests that start helper processes (ArnFTestProc), e.g. the ArnM life
-# cases that need a fresh process each. Needs only Qt.
+# ArnLib function tests 1: tests that start helper processes, e.g. the ArnM life cases that need a
+# fresh process each (ArnFTestProc) and a build without the ArnLib resource (ArnFTestNoRes).
+# Needs only Qt.
 
 CONFIG += ArnLibCompile
 
@@ -28,12 +29,19 @@ ArnLibCompile {
 }
 
 SOURCES += ArnFTest1.cpp \
-    FtArnM.cpp
+    FtArnM.cpp \
+    FtSslNoRes.cpp
 
 HEADERS += \
     ../common/UtestCommon.hpp
 
-# The helper program, built by tests.pro next to this one
+# The helper programs, built by tests.pro next to this one
 FT_PROC = $$OUT_PWD/../ArnFTestProc/ArnFTestProc
+FT_NORES = $$OUT_PWD/../ArnFTestNoRes/ArnFTestNoRes
 win32: FT_PROC = $${FT_PROC}.exe
+win32: FT_NORES = $${FT_NORES}.exe
 DEFINES += FT_PROCPATH=\\\"$$FT_PROC\\\"
+DEFINES += FT_NORESPATH=\\\"$$FT_NORES\\\"
+
+# Test-only self-signed certificate and key, used for the own server certificate case
+DEFINES += UT_CERTDIR=\\\"$$PWD/../ArnUtest2/certs/\\\"

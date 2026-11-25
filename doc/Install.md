@@ -84,9 +84,10 @@ Test classes: ArnUtest1 has UtBase (paths, Math, XStringMap), UtItem (items, Arn
 UtLocal, UtRpc, UtSapi, UtQml and UtScript. ArnUtest2 has UtNet, UtNet2 and UtPersist.
 ArnUtest3 has UtDiscover (ZeroConf TXT, register/browse/resolve, ArnDiscover; the network tests
 are skipped when no mDNS daemon answers).
-ArnFTest1 has function tests that start the helper program ArnFTestProc (built next to it), one
-fresh process per case: FtArnM (ArnM first use from a worker or before QCoreApplication, clean exit).
-It needs only Qt.
+ArnFTest1 has function tests that start helper programs (built next to it), one fresh process per
+case: FtArnM with ArnFTestProc (ArnM first use from a worker or before QCoreApplication, clean exit)
+and FtSslNoRes with ArnFTestNoRes, built without the ArnLib resource (server without a built-in SSL
+certificate). It needs only Qt.
 When using a shared library it's path has to be known to 
 the run-time linker of your operating system. On Linux systems read
 "man ldconfig" (or google for it). Another option is to use

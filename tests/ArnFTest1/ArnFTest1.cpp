@@ -6,12 +6,13 @@
 #include <QtTest>
 
 QObject*  newFtArnM();
+QObject*  newFtSslNoRes();
 
 //// The test classes of ArnFTest1, in run order (also used by ArnTestAll)
 QList<QObject*>  arnFTest1Tests()
 {
     QList<QObject*>  tests;
-    tests << newFtArnM();
+    tests << newFtArnM() << newFtSslNoRes();
     return tests;
 }
 
