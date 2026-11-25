@@ -152,10 +152,6 @@ ArnM::ArnM()
 
     QCoreApplication*  app  = QCoreApplication::instance();
     _mainThread             = app ? app->thread() : QThread::currentThread();  // Prefer the application thread
-    if (_mainThread != QThread::currentThread()) {
-        qWarning() << "ArnM: first used outside the main thread, using the QCoreApplication thread";
-        moveToThread( _mainThread);  // ArnM (and its children) belongs to the main thread
-    }
     qAddPostRoutine( &ArnM::postRoutine);
 
     _timerMetrics           = new QTimer( this);
@@ -223,6 +219,10 @@ ArnM::ArnM()
         qDebug() << "=======================";
     }
 
+    if (_mainThread != QThread::currentThread()) {  // Last, the children (timer) are moved too
+        qWarning() << "ArnM: first used outside the main thread, using the QCoreApplication thread";
+        moveToThread( _mainThread);  // ArnM (and its children) belongs to the main thread
+    }
     QTimer::singleShot( 0, this, SLOT(postSetup()));
 }
 
