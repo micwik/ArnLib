@@ -70,10 +70,10 @@ The easiest way of installing this library, is to let it be placed in a standard
 for librarys and includes, e.g. /usr/lib and /usr/include/ArnInc.
 Install paths can be changed with `qmake PREFIX=/opt/arn` (headers in $PREFIX/include/ArnInc,
 library in $PREFIX/lib64 or $PREFIX/lib) and `LIBDIR=...` for the library only.
-Build the tests (tests/tests.pro, i.e. ArnUtest1, ArnUtest2, ArnUtest3 and ArnTestAll) in a
+Build the tests (tests/tests.pro, i.e. ArnUtest1, ArnUtest2, ArnUtest3, ArnFTest1 and ArnTestAll) in a
 separate (shadow) build directory, and remove old in-source build files there first, they break the build:
 > mkdir build-tests && cd build-tests && qmake ../tests/tests.pro && make <Br>
-> ArnUtest1/ArnUtest1 && ArnUtest2/ArnUtest2 && ArnUtest3/ArnUtest3 <Br>
+> ArnUtest1/ArnUtest1 && ArnUtest2/ArnUtest2 && ArnUtest3/ArnUtest3 && ArnFTest1/ArnFTest1 <Br>
 > ArnTestAll/ArnTestAll
 ArnUtest1 tests local functionality, ArnUtest2 network (loopback) and persist, both need only Qt.
 ArnUtest3 has the tests needing external libs: the dns_sd lib (e.g. avahi compat) and a running
@@ -84,6 +84,9 @@ Test classes: ArnUtest1 has UtBase (paths, Math, XStringMap), UtItem (items, Arn
 UtLocal, UtRpc, UtSapi, UtQml and UtScript. ArnUtest2 has UtNet, UtNet2 and UtPersist.
 ArnUtest3 has UtDiscover (ZeroConf TXT, register/browse/resolve, ArnDiscover; the network tests
 are skipped when no mDNS daemon answers).
+ArnFTest1 has function tests that start the helper program ArnFTestProc (built next to it), one
+fresh process per case: FtArnM (ArnM first use from a worker or before QCoreApplication, clean exit).
+It needs only Qt.
 When using a shared library it's path has to be known to 
 the run-time linker of your operating system. On Linux systems read
 "man ldconfig" (or google for it). Another option is to use

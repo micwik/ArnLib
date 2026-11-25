@@ -1,0 +1,4 @@
+ArnFTestProc
+moc_*
+*.moc
+qrc_*

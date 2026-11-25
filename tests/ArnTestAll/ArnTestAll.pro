@@ -1,5 +1,5 @@
-# ArnLib tests, all in one program: the unit tests of ArnUtest1, ArnUtest2 and (when
-# configured in ../ArnUtestConf.pri) ArnUtest3, run in this one process.
+# ArnLib tests, all in one program: the tests of ArnUtest1, ArnUtest2, ArnUtest3 (when
+# configured in ../ArnUtestConf.pri) and ArnFTest1, run in this one process.
 
 include(../ArnUtestConf.pri)
 
@@ -18,7 +18,7 @@ CONFIG   -= app_bundle
 
 TEMPLATE = app
 
-for(dir, $$list(ArnUtest1 ArnUtest2 ArnUtest3 ArnTestAll)) {
+for(dir, $$list(ArnUtest1 ArnUtest2 ArnUtest3 ArnFTest1 ArnTestAll)) {
     !equals(PWD, $$OUT_PWD):exists($$PWD/../$$dir/$${dir}.moc) {
         warning("Stale in-source build files in $$PWD/../$$dir break this build, run 'make distclean' there or delete them")
     }
@@ -44,6 +44,7 @@ ArnLibCompile {
 UT1 = $$PWD/../ArnUtest1
 UT2 = $$PWD/../ArnUtest2
 UT3 = $$PWD/../ArnUtest3
+FT1 = $$PWD/../ArnFTest1
 
 SOURCES += ArnTestAll.cpp \
     $$UT1/ArnUtest1.cpp \
@@ -59,6 +60,8 @@ SOURCES += ArnTestAll.cpp \
     $$UT2/UtNet.cpp \
     $$UT2/UtNet2.cpp \
     $$UT2/UtPersist.cpp \
+    $$FT1/ArnFTest1.cpp \
+    $$FT1/FtArnM.cpp \
     ../common/UtestPeek.cpp
 
 HEADERS += \
@@ -67,6 +70,11 @@ HEADERS += \
 
 # Test-only self-signed certificate and key, used for the own server certificate tests
 DEFINES += UT_CERTDIR=\\\"$$UT2/certs/\\\"
+
+# The helper program of ArnFTest1, built by tests.pro next to this one
+FT_PROC = $$OUT_PWD/../ArnFTestProc/ArnFTestProc
+win32: FT_PROC = $${FT_PROC}.exe
+DEFINES += FT_PROCPATH=\\\"$$FT_PROC\\\"
 
 ArnUtest3 {
     DEFINES += ARNUTEST3
