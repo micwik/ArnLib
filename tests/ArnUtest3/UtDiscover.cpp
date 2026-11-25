@@ -1,5 +1,6 @@
 // ArnLib unit tests: ZeroConf (mDNS / DNS-SD) and ArnDiscover.
-// Needs a running mDNS daemon (e.g. avahi with dns_sd compat), otherwise the tests are skipped.
+// Needs the dns_sd lib (e.g. avahi compat). Tests using the network are skipped when no mDNS
+// daemon answers.
 
 #include "../common/UtestCommon.hpp"
 #include <ArnInc/ArnM.hpp>
@@ -16,6 +17,31 @@
 using Arn::XStringMap;
 
 
+//// Exposes the protected TXT record functions, as ArnZeroConfRegister/Resolve do
+class UtZeroConf : public ArnZeroConfB
+{
+public:
+    using ArnZeroConfB::setTxtRecordMap;
+    using ArnZeroConfB::getTxtRecordMap;
+    using ArnZeroConfB::setTxtRecord;
+    using ArnZeroConfB::txtRecord;
+};
+
+
+//// Split a raw TXT record into its entries, false if a length byte is wrong
+static bool  splitTxt( const QByteArray& rec, QList<QByteArray>& out)
+{
+    int  pos = 0;
+    while (pos < rec.size()) {
+        int  len = quint8( rec.at( pos));
+        if (pos + 1 + len > rec.size())  return false;
+        out += rec.mid( pos + 1, len);
+        pos += 1 + len;
+    }
+    return true;
+}
+
+
 //// Unique service name for this test run
 static QString  utServiceName( const QString& tag)
 {
@@ -28,10 +54,55 @@ class UtDiscover : public QObject
     Q_OBJECT
 
 private slots:
+    void  testZeroConfTxt();
     void  testZeroConfRegisterBrowseResolve();
     void  testDiscoverAdvertiseBrowse();
     void  testDiscoverConnectorDirectHost();
 };
+
+
+//// L7: ZeroConf TXT record encode / decode
+void  UtDiscover::testZeroConfTxt()
+{
+    {
+        UtMsgCatch  msg;
+        UtZeroConf  zc;
+        XStringMap  xsm;
+        xsm.add("a", "1").add("big", QByteArray( 300, 'x')).add("z", "2");
+        zc.setTxtRecordMap( xsm);
+        QList<QByteArray>  parts;
+        QVERIFY( splitTxt( zc.txtRecord(), parts));
+        QCOMPARE( parts, QList<QByteArray>() << "a=1" << "z=2");
+        QVERIFY( msg.contains("longer than 255"));
+    }
+    {
+        UtZeroConf  zc;
+        zc.setTxtRecord( QByteArray("\x06" "server" "\x05" "a=1=2"));
+        XStringMap  got;
+        QVERIFY( zc.getTxtRecordMap( got));
+        QCOMPARE( got.size(), 2);
+        QCOMPARE( got.key(0), QByteArray("server"));
+        QVERIFY( got.value("server").isEmpty());
+        QCOMPARE( got.value("a"), QByteArray("1=2"));
+    }
+    {
+        UtZeroConf  zc;
+        zc.setTxtRecord( QByteArray("\x00" "\x03" "k=v", 5));
+        XStringMap  got;
+        QVERIFY( zc.getTxtRecordMap( got));
+        QCOMPARE( got.size(), 1);
+        QCOMPARE( got.value("k"), QByteArray("v"));
+    }
+    {
+        UtZeroConf  zc;
+        XStringMap  xsm;
+        xsm.add("protovers", "1.0").add("server", "1").add("hostIp0", "192.168.1.5").add("empty", "");
+        zc.setTxtRecordMap( xsm);
+        XStringMap  got;
+        QVERIFY( zc.getTxtRecordMap( got));
+        QCOMPARE( got.toXString(), xsm.toXString());
+    }
+}
 
 
 //// Register a service, find it by browsing, resolve its port and TXT record, lookup the host

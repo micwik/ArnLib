@@ -6,9 +6,6 @@
 
 CONFIG += ArnLibCompile
 
-# Usage of internal mDNS code (no external dependency)
-# CONFIG += mDnsIntern
-
 QT       -= gui
 QT       += testlib
 greaterThan(QT_MAJOR_VERSION, 5): QT += core5compat
@@ -40,8 +37,6 @@ ArnLibCompile {
     ARN += client
     ARN += qml
     ARN += scriptjs
-    ARN += zeroconf
-    #ARN += discover
     include(../../src/ArnLib.pri)
     INCLUDEPATH += $$PWD/../../src
 } else {
@@ -51,13 +46,6 @@ ArnLibCompile {
     else:win32:CONFIG(debug, debug|release): LIBS += -L$$OUT_PWD/../../debug/ -l$${ARNLIB}
     else:unix: LIBS += -L$$OUT_PWD/../../ -l$${ARNLIB}
 }
-
-!mDnsIntern {
-    win32:CONFIG(release, debug|release): LIBS +=  -ldns_sd
-    else:win32:CONFIG(debug, debug|release): LIBS +=  -ldns_sd
-    else:unix: LIBS += -ldns_sd
-}
-
 
 SOURCES += ArnUtest1.cpp \
     UtBase.cpp \

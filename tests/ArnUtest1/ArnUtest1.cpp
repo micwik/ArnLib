@@ -611,16 +611,27 @@ QObject*  newUtSapi();
 QObject*  newUtQml();
 QObject*  newUtScript();
 
+//// The test classes of ArnUtest1, in run order (also used by ArnTestAll)
+QList<QObject*>  arnUtest1Tests()
+{
+    QList<QObject*>  tests;
+    tests << new ArnUtest1 << newUtBase() << newUtItem() << newUtMonitor() << newUtLocal() << newUtRpc()
+          << newUtSapi() << newUtQml() << newUtScript();
+    return tests;
+}
+
+
+#ifndef ARNUTEST_ALL
 //// All test classes run in this one process, one after another
 int  main( int argc, char* argv[])
 {
     QCoreApplication  app( argc, argv);
-    ArnUtest1  t1;
-    QList<QObject*>  tests;
-    tests << &t1 << newUtBase() << newUtItem() << newUtMonitor() << newUtLocal() << newUtRpc() << newUtSapi() << newUtQml() << newUtScript();
+    ArnM::setConsoleError( false);
+    QList<QObject*>  tests = arnUtest1Tests();
     int  status = utRunTests( tests, argc, argv);
-    qDeleteAll( tests.mid(1));
+    qDeleteAll( tests);
     return status;
 }
+#endif
 
 #include "ArnUtest1.moc"

@@ -8,7 +8,6 @@
 #include <ArnInc/ArnItemValve.hpp>
 #include <ArnInc/ArnDepend.hpp>
 #include <ArnInc/ArnCompat.hpp>
-#include <ArnInc/ArnZeroConf.hpp>
 #include <ArnInc/XStringMap.hpp>
 #include <ArnInc/Arn.hpp>
 #include <QtTest>
@@ -19,31 +18,6 @@
 #include <QElapsedTimer>
 
 using Arn::XStringMap;
-
-
-//// Exposes the protected TXT record functions, as ArnZeroConfRegister/Resolve do
-class UtZeroConf : public ArnZeroConfB
-{
-public:
-    using ArnZeroConfB::setTxtRecordMap;
-    using ArnZeroConfB::getTxtRecordMap;
-    using ArnZeroConfB::setTxtRecord;
-    using ArnZeroConfB::txtRecord;
-};
-
-
-//// Split a raw TXT record into its entries, false if a length byte is wrong
-static bool  splitTxt( const QByteArray& rec, QList<QByteArray>& out)
-{
-    int  pos = 0;
-    while (pos < rec.size()) {
-        int  len = quint8( rec.at( pos));
-        if (pos + 1 + len > rec.size())  return false;
-        out += rec.mid( pos + 1, len);
-        pos += 1 + len;
-    }
-    return true;
-}
 
 
 //// Big-endian quint32
@@ -72,7 +46,6 @@ private slots:
     void  testRand();
     void  testRemoteRegexSafe_data();
     void  testRemoteRegexSafe();
-    void  testZeroConfTxt();
     void  testLinkSetThreaded();
     void  testBiDirThreaded();
     void  testThreadProxyStress();
@@ -333,50 +306,6 @@ void  UtLocal::testRemoteRegexSafe()
 {
     QFETCH( QByteArray, pattern);  QFETCH( bool, safe);
     QCOMPARE( UtPeek::remoteRegexSafe( pattern), safe);
-}
-
-
-//// L7: ZeroConf TXT record encode / decode
-void  UtLocal::testZeroConfTxt()
-{
-    {
-        UtMsgCatch  msg;
-        UtZeroConf  zc;
-        XStringMap  xsm;
-        xsm.add("a", "1").add("big", QByteArray( 300, 'x')).add("z", "2");
-        zc.setTxtRecordMap( xsm);
-        QList<QByteArray>  parts;
-        QVERIFY( splitTxt( zc.txtRecord(), parts));
-        QCOMPARE( parts, QList<QByteArray>() << "a=1" << "z=2");
-        QVERIFY( msg.contains("longer than 255"));
-    }
-    {
-        UtZeroConf  zc;
-        zc.setTxtRecord( QByteArray("\x06" "server" "\x05" "a=1=2"));
-        XStringMap  got;
-        QVERIFY( zc.getTxtRecordMap( got));
-        QCOMPARE( got.size(), 2);
-        QCOMPARE( got.key(0), QByteArray("server"));
-        QVERIFY( got.value("server").isEmpty());
-        QCOMPARE( got.value("a"), QByteArray("1=2"));
-    }
-    {
-        UtZeroConf  zc;
-        zc.setTxtRecord( QByteArray("\x00" "\x03" "k=v", 5));
-        XStringMap  got;
-        QVERIFY( zc.getTxtRecordMap( got));
-        QCOMPARE( got.size(), 1);
-        QCOMPARE( got.value("k"), QByteArray("v"));
-    }
-    {
-        UtZeroConf  zc;
-        XStringMap  xsm;
-        xsm.add("protovers", "1.0").add("server", "1").add("hostIp0", "192.168.1.5").add("empty", "");
-        zc.setTxtRecordMap( xsm);
-        XStringMap  got;
-        QVERIFY( zc.getTxtRecordMap( got));
-        QCOMPARE( got.toXString(), xsm.toXString());
-    }
 }
 
 

@@ -1,0 +1,4 @@
+ArnTestAll
+moc_*
+*.moc
+qrc_*
