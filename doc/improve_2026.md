@@ -468,6 +468,11 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
   - `~ArnRpc()` didn't delete the receiver method table (leak per ArnRpc/ArnSapi that got a call).
 - **Limitation:** the script job watchdog thread is ready first after the main event loop has run, so an endless loop in `jobInit()` (or the first `jobEnter()`) run from `ArnScriptJobs::start()` is not stopped.
 
+**Destroy and monitor threading (found by `UtMonitor::testDeleteSeenInWorkerThread`):**
+- **Deadlock:** a monitoring ArnItemNet in another thread (e.g. a local ArnMonitor in a worker thread, or a monitored object whose pipe/save mode is set from a worker) handled LinkCreate/ModeChange in the sender thread while `ArnLink::sendArnEvent()` held the link mutex, and sent its monitor event on the same link, i.e. locked the same plain QMutex again. Fixed: the link mutex is recursive (`ARN_RecursiveMutex`; on Qt6 `ArnEvent::setTargetMutex()` takes a `QRecursiveMutex*`). `ArnItemNet::arnEvent()` also read the event after handing it to the other thread; it now reads the data first.
+- **Use after free:** `ArnEvRetired` and `ArnEvLinkCreate` carried a raw `ArnLink*`. A copy posted to another thread could be handled after the link was deleted (e.g. a "below" Retired event at a worker thread ArnMonitor when a child without items is destroyed). Fixed: the events carry copies of the path and folder flag (`startPath()`, `isStartFolder()`, `isFolder()`); `startLink()` and `ArnEvLinkCreate::arnLink()` are removed.
+- Still open from the same review: a client mount point stops working when its folder (or a parent) is destroyed, and destroying `/` retires the whole tree (or deletes the root).
+
 ### P6 – Stale in-source build outputs
 [tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
 **Fix:** `make distclean` (or delete them) in the source dir, and use shadow builds only. Optionally add a note to [doc/Install.md](Install.md).
