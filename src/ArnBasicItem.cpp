@@ -1202,7 +1202,7 @@ void  ArnBasicItem::sendArnEventItem( ArnEvent* ev, bool isAlienThread, bool isL
 
     ev->setTarget( this);
     if (isAlienThread) {
-        QMutex*  targetMutex = _link ? _link->getMutex() : arnNullptr;
+        ARN_RecursiveMutex*  targetMutex = _link ? _link->getMutex() : arnNullptr;
         if (!isLocked)  // Not locked yet, assign mutex for target locking
             ev->setTargetMutex( targetMutex);
 

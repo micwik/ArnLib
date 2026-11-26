@@ -37,6 +37,7 @@
 #include "ArnInc/Arn.hpp"
 #include "ArnInc/ArnCoreItem.hpp"
 #include "ArnInc/MQFlags.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include <QObject>
 #include <QString>
 #include <QVariant>
@@ -126,7 +127,7 @@ public:
     ArnLink*  parent()  const;
     const ArnLinkList&  children()  const;
 
-    QMutex*  getMutex()  const;
+    ARN_RecursiveMutex*  getMutex()  const;
 
 
 protected:
@@ -163,7 +164,7 @@ private:
     // Source for unique id to all ArnLink ..
     static QAtomicInt  _idCount;
 
-    QMutex*  _mutex;
+    ARN_RecursiveMutex*  _mutex;  // Recursive: an alien thread ArnItemNet monitor sends on the same link
     ArnLinkValue*  _val;
     ArnCoreItemList*  _subscribeTab;
     ArnLink*  _parent;

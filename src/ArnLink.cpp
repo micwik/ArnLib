@@ -977,7 +977,7 @@ void  ArnLink::setThreaded()
     ArnLink*  link = this;
     // All links (folders) in direction to root must be threaded due to ArnEvents.
     do {
-        link->_mutex = new QMutex;
+        link->_mutex = new ARN_RecursiveMutex( ARN_ModeRecursiveMutex);
         link = link->_parent;
     } while( link && !link->_mutex);
 }
@@ -995,7 +995,7 @@ void  ArnLink::unlock()
 }
 
 
-QMutex*  ArnLink::getMutex()  const
+ARN_RecursiveMutex*  ArnLink::getMutex()  const
 {
     return _mutex;
 }

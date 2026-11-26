@@ -34,6 +34,7 @@
 
 #include "ArnInc/Arn.hpp"
 #include "ArnInc/MQFlags.hpp"
+#include "ArnInc/ArnCompat.hpp"
 #include <QEvent>
 #include <QString>
 #include <QVariant>
@@ -91,7 +92,7 @@ public:
 class ARNLIBSHARED_EXPORT ArnEvent : public QEvent
 {
     void*  _target;
-    QMutex*  _targetMutex;
+    ARN_RecursiveMutex*  _targetMutex;
     ArnEvent*  _targetNextPending;
     ArnEvent**  _targetPendingChain;
 
@@ -118,7 +119,7 @@ public:
 
     void  setTarget( void* target);
     void  setTargetPendingChain( ArnEvent** targetPendingChain = arnNullptr);
-    void  setTargetMutex( QMutex* targetMutex);
+    void  setTargetMutex( ARN_RecursiveMutex* targetMutex);
     void  inhibitPendingChain();
 
 protected:

@@ -381,37 +381,47 @@ void  ArnItemNet::onConnectStop()
 
 void  ArnItemNet::arnEvent( QEvent* ev, bool isAlienThread)
 {
+    //// Must support threaded
+    //// Monitor data is read first: from an alien thread the event is handed off (posted) by
+    //// ArnBasicItem::arnEvent() and can then be deleted by the receiving thread at any time.
+    //// From an alien thread this runs while the link is locked, the monitor send below locks
+    //// the same link again (recursive link mutex).
+    int  evIdx = ev->type() - ArnEvent::baseType();
+    int  monType = -1;  // No monitor event to send
+    QString  monPath;
+    Arn::ObjectMode  monMode;
+    if (_isMonitor && ArnEvent::isArnEvent( ev->type())) {
+        if (evIdx == ArnEvent::Idx::LinkCreate) {
+            ArnEvLinkCreate*  e = static_cast<ArnEvLinkCreate*>( ev);
+            if (e->isLastLink()) {
+                monType = ArnMonEventType::ItemCreated;
+                monPath = e->path();
+            }
+        }
+        else if (evIdx == ArnEvent::Idx::ModeChange) {
+            ArnEvModeChange*  e = static_cast<ArnEvModeChange*>( ev);
+            monType = ArnMonEventType::ItemModeChg;
+            monPath = e->path();
+            monMode = e->mode();
+        }
+    }
+
     ArnBasicItem::arnEvent( ev, isAlienThread);
-    if (ArnEvent::isArnEvent( ev->type())) {
+    if (!isAlienThread && ArnEvent::isArnEvent( ev->type())) {  // Event is still ours
         ArnEvent* e = static_cast<ArnEvent*>( ev);
         if (!e->target())  return;  // This ArnItemNet has been deleted
     }
 
-    //// Must support threaded
     //// Only for a Monitor
-    if (!_isMonitor)  return;
-
-    int  evIdx = ev->type() - ArnEvent::baseType();
-    switch (evIdx) {
-    case ArnEvent::Idx::LinkCreate:
-    {
-        ArnEvLinkCreate*  e = static_cast<ArnEvLinkCreate*>( ev);
-        if (e->isLastLink()) {
-            // qDebug() << "ArnItemNet Mon create: path=" << e->path() << " inPath=" << path();
-            sendNewItemMonEvent( e->path());
-        }
-        break;
+    if (monType == ArnMonEventType::ItemCreated) {
+        // qDebug() << "ArnItemNet Mon create: path=" << monPath << " inPath=" << path();
+        sendNewItemMonEvent( monPath);
     }
-    case ArnEvent::Idx::ModeChange:
-    {
-        ArnEvModeChange*  e = static_cast<ArnEvModeChange*>( ev);
+    else if (monType == ArnMonEventType::ItemModeChg) {
         Arn::XStringMap  xsm;
-        xsm.add("path", e->path()).add("mode", ObjectModeToString( e->mode()));
+        xsm.add("path", monPath).add("mode", ObjectModeToString( monMode));
         // qDebug() << "ArnItemNet Mode change: data=" << xsm.toXString() << " inPath=" << path();
         sendMonEvent( ArnMonEventType::ItemModeChg, xsm.toXString(), true);
-        break;
-    }
-    default:;
     }
 }
 

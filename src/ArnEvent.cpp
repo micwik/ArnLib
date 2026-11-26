@@ -158,7 +158,7 @@ void  ArnEvent::setTargetPendingChain( ArnEvent** targetPendingChain)
 }
 
 
-void  ArnEvent::setTargetMutex( QMutex* targetMutex)
+void  ArnEvent::setTargetMutex( ARN_RecursiveMutex* targetMutex)
 {
     _targetMutex = targetMutex;
 }
@@ -166,7 +166,7 @@ void  ArnEvent::setTargetMutex( QMutex* targetMutex)
 
 void  ArnEvent::inhibitPendingChain()
 {
-    QMutex*  targetMutex = _targetMutex;
+    ARN_RecursiveMutex*  targetMutex = _targetMutex;
     if (targetMutex)  targetMutex->lock();
 
     if (_targetPendingChain) {  // If pending chain used, inhibit all events in it
