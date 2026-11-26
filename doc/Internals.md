@@ -228,6 +228,10 @@ it any more. A destroy can be local (only this tree) or global (also spread over
   on global or local destroy. The command is sent with the remote path of the destroyed tree,
   i.e. the path is changed by the mount point.
 
+* When the mount point folder itself (or a folder above it) is destroyed, the mount point
+  ArnItemNetEar is closed like any item. It then opens the same path again (auto reopen),
+  retrying until the old link is deleted, so the mount point keeps working for new objects.
+
 * Tree: ArnServer is using a monitoring ArnItemNetEar at root to catch the Retired ArnEvent for a
   tree below. Such an event is resulting in a delete command (a tree destroy on a server is always
   global). The command is sent with the path to the destroyed tree.

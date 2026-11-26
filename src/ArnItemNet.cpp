@@ -37,6 +37,7 @@
 #include "ArnInc/ArnLib.hpp"
 #include <QCoreApplication>
 #include <QThread>
+#include <QTimer>
 #include <QDebug>
 
 
@@ -430,6 +431,31 @@ void  ArnItemNet::arnEvent( QEvent* ev, bool isAlienThread)
 ArnItemNetEar::ArnItemNetEar( QObject* parent)
     : ArnItem( parent)
 {
+    _reopenTries  = 0;
+    _isAutoReopen = false;
+}
+
+
+void  ArnItemNetEar::setAutoReopen( bool isAutoReopen)
+{
+    _isAutoReopen = isAutoReopen;
+}
+
+
+/// The destroyed link can still be retired (an item in another thread not closed yet), try later
+void  ArnItemNetEar::doReopen()
+{
+    if (isOpen() || _reopenPath.isEmpty())  return;
+
+    Arn::LinkFlags  flags;
+    flags.set( flags.CreateAllowed).set( flags.SilentError);
+    if (openWithFlags( _reopenPath, flags)) {
+        if (Arn::debugLinkDestroy)  qDebug() << "ArnItemNetEar reopened: path=" << _reopenPath;
+        _reopenTries = 0;
+        return;
+    }
+    ++_reopenTries;
+    QTimer::singleShot( _reopenTries < 20 ? 50 : 1000, this, SLOT(doReopen()));
 }
 
 
@@ -455,6 +481,11 @@ void  ArnItemNetEar::customEvent( QEvent* ev)
                                              << "inPath=" << path();
         if (e->isStartFolder()) {
             emit arnTreeDestroyed( destroyPath, e->isGlobal());
+        }
+        if (_isAutoReopen && !e->isBelow() && isOpen()) {  // This link is destroyed, the ear is closed below
+            _reopenPath  = path();
+            _reopenTries = 0;
+            QTimer::singleShot( 0, this, SLOT(doReopen()));
         }
         break;
     }

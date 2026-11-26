@@ -440,6 +440,7 @@ bool  ArnClient::addMountPointNL( const QString& localPath, const QString& remot
                  this, SLOT(doDestroyArnTree(QString,bool)));
         d->_mountPoints += mpSlot;
         mpSlot->arnMountPoint->setReference( mpSlot);  // Give a ref to this added slot
+        mpSlot->arnMountPoint->setAutoReopen( true);  // Mount point stays after its folder is destroyed
     }
     else {
         delete mpSlot->arnMountPoint;

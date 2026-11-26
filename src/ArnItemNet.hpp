@@ -135,6 +135,9 @@ class ArnItemNetEar : public ArnItem
 public:
     explicit ArnItemNetEar( QObject* parent = arnNullptr);
 
+    //! Open the same path again after the link has been destroyed (e.g. a client mount point)
+    void  setAutoReopen( bool isAutoReopen);
+
 signals:
     void  arnTreeCreated( const QString& path);
     void  arnTreeDestroyed( const QString& path, bool isGlobal);
@@ -142,7 +145,13 @@ signals:
 protected:
     virtual void  customEvent( QEvent* ev);
 
+private slots:
+    void  doReopen();
+
 private:
+    QString  _reopenPath;
+    int  _reopenTries;
+    bool  _isAutoReopen;
 };
 //! \endcond
 

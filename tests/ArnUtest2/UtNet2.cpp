@@ -104,6 +104,7 @@ private slots:
     void  testBiDirNet();
     void  testMonitorNet();
     void  testRegisterClient();
+    void  testMountPointAfterDestroy();
 };
 
 
@@ -513,6 +514,28 @@ void  UtNet2::testRegisterClient()
     mon.setClient("utNet2Client");
     QCOMPARE( mon.client(), &c);
     QCOMPARE( mon.clientId(), QString("utNet2Client"));
+}
+
+
+//// The client mount point still works after its local folder has been destroyed
+void  UtNet2::testMountPointAfterDestroy()
+{
+    const QString  base = "/ut/net2/mpdestr/";
+    setupConnected( base);
+    {
+        ArnItem  old( base + "cli/old");
+        old = "o";
+        QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/old"), QString("o"), 3000);
+    }
+
+    ArnM::destroyLink( base + "cli/");
+    QTRY_VERIFY_WITH_TIMEOUT( !ArnM::exist( base + "srv/old"), 3000);  // Global destroy at server
+    QTest::qWait( 300);  // Let the echoed delete from the server pass
+
+    ArnItem  fresh( base + "cli/new");
+    fresh = "n";
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/new"), QString("n"), 3000);
+    QVERIFY( !client->addMountPoint( base + "cli/", base + "srv/"));  // Mount point is still there
 }
 
 
