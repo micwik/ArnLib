@@ -176,6 +176,7 @@ void  ArnEvent::inhibitPendingChain()
             ev->_target              = arnNullptr;  // Inhibit event, i.e. it will be dropped when delivered
             ev->_targetMutex         = arnNullptr;
             *ev->_targetPendingChain = arnNullptr;
+            ev->_targetPendingChain  = arnNullptr;  // Fully out of chain, ~ArnEvent() must not touch it
             ev->_targetNextPending   = arnNullptr;
             ev = evNext;
         } while (ev);

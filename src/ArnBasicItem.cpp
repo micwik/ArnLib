@@ -198,7 +198,7 @@ void  ArnBasicItem::close()
     ArnM::changeRefCounter(-1);
 
     if (d->_pendingEvChain) {
-        d->_pendingEvChain->setTargetMutex( arnNullptr);  // No mutex needed anymore
+        // Under the link mutex, as the events can be deleted in their thread meanwhile
         d->_pendingEvChain->inhibitPendingChain();
     }
 

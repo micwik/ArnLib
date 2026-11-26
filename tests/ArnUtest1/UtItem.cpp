@@ -15,6 +15,8 @@
 #include <QPoint>
 #include <QMutex>
 #include <QAtomicInt>
+#include <QSemaphore>
+#include <QElapsedTimer>
 
 
 //// Collects ArnAdaptItem callbacks (called from any thread)
@@ -75,6 +77,7 @@ private slots:
     void  testArnMTree();
     void  testArnMFile();
     void  testArnMErrorLog();
+    void  testPendingEventsOfDeletedItem();
 };
 
 
@@ -676,6 +679,77 @@ void  UtItem::testArnMErrorLog()
     QVERIFY( err.contains("ut test error"));
     QCOMPARE( gotRef, static_cast<void*>( &ref));
     disconnect( &ArnM::instance(), &ArnM::errorLogSig, this, nullptr);
+}
+
+
+//// Events still pending for an item in another thread when it is deleted or reopened.
+/// The pending event chain must let these events go without touching the item or each other.
+void  UtItem::testPendingEventsOfDeletedItem()
+{
+    const QString  path = "/ut/item/pend/v";
+    QSemaphore  ready, go;
+    QAtomicInt  got42;
+    QThread*  worker = QThread::create( [&]() {
+        auto  spin = []( int ms) {
+            QElapsedTimer  t;
+            t.start();
+            while (t.elapsed() < ms)
+                QCoreApplication::processEvents( QEventLoop::AllEvents, 10);
+        };
+        //// Part 1: delete the item with pending events (deleted by ~QObject after the item data)
+        ArnItem*  it = new ArnItem( path);
+        it->setIgnoreSameValue( false);
+        QObject::connect( it, QOverload<int>::of( &ArnItem::changed), [](int) {});
+        ready.release();
+        go.acquire();  // Main has posted events to this item
+        delete it;
+        spin( 50);
+
+        //// Part 2: reopen with pending events, then delete with a pending event
+        ArnItem*  it2 = new ArnItem( path);
+        it2->setIgnoreSameValue( false);
+        QObject::connect( it2, QOverload<int>::of( &ArnItem::changed), [&got42]( int v) {
+            if (v == 42)  got42 = 1;
+        });
+        ready.release();
+        go.acquire();  // Main has posted events
+        it2->open( path);  // Close (inhibit the pending events) and open again
+        ready.release();
+        go.acquire();  // Main has set 42
+        QElapsedTimer  t;
+        t.start();
+        while (!got42.loadAcquire() && (t.elapsed() < 3000))
+            spin( 10);
+        ready.release();
+        go.acquire();  // Main has posted one more event
+        delete it2;
+        spin( 50);
+    });
+    worker->start();
+
+    bool  isReady = false;  // QTRY evaluates again at the end, keep the acquired state
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);  // Main loop runs (worker opens via main)
+    for (int i = 1; i <= 3; ++i)  ArnM::setValue( path, i);
+    go.release();
+
+    isReady = false;
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);
+    for (int i = 4; i <= 5; ++i)  ArnM::setValue( path, i);
+    go.release();
+
+    isReady = false;
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);
+    ArnM::setValue( path, 42);
+    go.release();
+
+    isReady = false;
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 5000);
+    ArnM::setValue( path, 43);
+    go.release();
+
+    QTRY_VERIFY_WITH_TIMEOUT( worker->isFinished(), 5000);
+    delete worker;
+    QVERIFY( got42.loadAcquire());  // The reopened item still gets its events
 }
 
 

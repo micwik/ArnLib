@@ -165,18 +165,21 @@ it any more. A destroy can be local (only this tree) or global (also spread over
   (`ArnBasicItem::sendArnEventItem()` calls `ArnEvent::setTargetPendingChain()`), while the link
   mutex is locked.
 
-* An event that is deleted after its delivery removes itself from the chain (`~ArnEvent()`,
-  under the same mutex).
+* An event removes itself from the chain when it is deleted (`~ArnEvent()`, under the same
+  mutex). This is normally after its delivery, but it can also be without delivery, e.g. when
+  Qt deletes the posted events of a deleted receiver.
 
 * When an item is closed (`ArnBasicItem::close()`, also run by its destructor), it first
   unsubscribes from the link, so no new events can be added to its chain. Then
-  `ArnEvent::inhibitPendingChain()` traverses the chain, sets the target of every pending event
-  to null and clears the chain links.
+  `ArnEvent::inhibitPendingChain()` traverses the chain under the link mutex, sets the target of
+  every pending event to null and takes each event fully out of the chain (both its link to the
+  next event and its back link). A later delete of such an event touches neither the item nor
+  the other events, which may be deleted by then.
 
 * A handler that gets an event without a target drops it ("No target, deleted/closed").
   A Retired event also sets its target to null after it has closed the item.
 
-* ArnAdaptItem gets its events directly in the sending thread (under its own mutex), so it
+* ArnAdaptItem gets its events directly in the sending thread (they are not posted), so it
   doesn't use the chain.
 
 * The chain only protects the target item. Other data in a posted event must be a copy, e.g.
