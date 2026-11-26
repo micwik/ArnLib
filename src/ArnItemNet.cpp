@@ -440,7 +440,7 @@ void  ArnItemNetEar::customEvent( QEvent* ev)
     case ArnEvent::Idx::LinkCreate:
     {
         ArnEvLinkCreate*  e = static_cast<ArnEvLinkCreate*>( ev);
-        if (e->isLastLink() && e->arnLink()->isFolder()) {
+        if (e->isLastLink() && e->isFolder()) {
             // qDebug() << "ArnItemNetEar create tree: path=" << e->path();
             emit arnTreeCreated( e->path());
         }
@@ -449,11 +449,11 @@ void  ArnItemNetEar::customEvent( QEvent* ev)
     case ArnEvent::Idx::Retired:
     {
         ArnEvRetired*  e = static_cast<ArnEvRetired*>( ev);
-        QString  destroyPath = e->isBelow() ? e->startLink()->linkPath() : path();
+        QString  destroyPath = e->isBelow() ? e->startPath() : path();
         if (Arn::debugLinkDestroy)  qDebug() << "ArnItemNetEar retired: path=" << destroyPath
                                              << " isGlobal=" << e->isGlobal()
                                              << "inPath=" << path();
-        if (e->startLink()->isFolder()) {
+        if (e->isStartFolder()) {
             emit arnTreeDestroyed( destroyPath, e->isGlobal());
         }
         break;

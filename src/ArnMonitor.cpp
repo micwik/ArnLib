@@ -421,7 +421,7 @@ void  ArnMonitor::customEvent( QEvent* ev)
         ArnBasicItem*  target = static_cast<ArnBasicItem*>( e->target());
         if (!target)  break;  // No target, deleted/closed ...
 
-        QString  destroyPath = e->isBelow() ? e->startLink()->linkPath() : target->path();
+        QString  destroyPath = e->isBelow() ? e->startPath() : target->path();
         // qDebug() << "ArnMonitor Ev Retired: path=" << destroyPath << " inPath=" << target->path();
         dispatchArnMonEvent( ArnMonEventType::ItemDeleted, destroyPath.toUtf8(), true);
         break;

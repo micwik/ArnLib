@@ -17,6 +17,36 @@ static QStringList  spyPaths( const QSignalSpy& spy)
 }
 
 
+//// ArnMonitor living in its own thread, records found and deleted children
+class UtMonWorker : public QThread
+{
+public:
+    QString  monPath;
+
+    QStringList  found()    const  { QMutexLocker  l( &_mtx);  return _found; }
+    QStringList  deleted()  const  { QMutexLocker  l( &_mtx);  return _deleted; }
+
+protected:
+    void  run() override
+    {
+        ArnMonitor  mon;
+        QObject::connect( &mon, &ArnMonitor::arnChildFound, [this]( const QString& p) {
+            QMutexLocker  l( &_mtx);  _found += p;
+        });
+        QObject::connect( &mon, &ArnMonitor::arnChildDeleted, [this]( const QString& p) {
+            QMutexLocker  l( &_mtx);  _deleted += p;
+        });
+        mon.start( monPath);
+        exec();
+    }
+
+private:
+    mutable QMutex  _mtx;
+    QStringList  _found;
+    QStringList  _deleted;
+};
+
+
 class UtMonitor : public QObject
 {
     Q_OBJECT
@@ -29,6 +59,7 @@ private slots:
     void  testModeChanged();
     void  testReStart();
     void  testClosed();
+    void  testDeleteSeenInWorkerThread();
 };
 
 
@@ -172,6 +203,28 @@ void  UtMonitor::testClosed()
 
     ArnM::destroyLink("/ut/mon/cl/");
     QTRY_COMPARE_WITH_TIMEOUT( spyClosed.count(), 1, 2000);
+}
+
+
+//// A monitor in another thread gets the right path when a child without items is destroyed.
+/// The posted Retired event must not refer to the (by then deleted) link.
+void  UtMonitor::testDeleteSeenInWorkerThread()
+{
+    ArnM::setValue("/ut/mon/thr/keep", 1);
+    UtMonWorker  worker;
+    worker.monPath = "/ut/mon/thr/";
+    worker.start();
+    QTRY_VERIFY_WITH_TIMEOUT( worker.found().contains("/ut/mon/thr/keep"), 3000);
+
+    ArnM::setValue("/ut/mon/thr/x", 2);  // No item kept, the link is deleted at once by destroy
+    QTRY_VERIFY_WITH_TIMEOUT( worker.found().contains("/ut/mon/thr/x"), 3000);
+    ArnM::destroyLink("/ut/mon/thr/x");
+    QVERIFY( !ArnM::exist("/ut/mon/thr/x"));
+    QTRY_VERIFY_WITH_TIMEOUT( !worker.deleted().isEmpty(), 3000);
+    QCOMPARE( worker.deleted(), QStringList() << "/ut/mon/thr/x");
+
+    worker.quit();
+    QVERIFY( worker.wait( 3000));
 }
 
 

@@ -2649,7 +2649,7 @@ void  ArnSync::customEvent( QEvent* ev)
         if (!itemNet)  break;  // No target, deleted/closed ...
 
         if (itemNet->isMonitor()) {
-            QString  destroyPath = e->isBelow() ? e->startLink()->linkPath() : itemNet->path();
+            QString  destroyPath = e->isBelow() ? e->startPath() : itemNet->path();
             // qDebug() << "ArnSync Ev Retired: path=" << destroyPath << " inPath=" << itemNet->path();
             doArnMonEvent( ArnMonEventType::ItemDeleted, destroyPath.toUtf8(), true, itemNet);
         }

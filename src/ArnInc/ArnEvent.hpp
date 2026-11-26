@@ -127,22 +127,27 @@ protected:
 };
 
 
+//! Link has been created
+/*! The event carries copies of the link data (no link pointer), as a copy posted to another
+ *  thread can be handled after the link is deleted.
+ */
 class ArnEvLinkCreate : public ArnEvent
 {
     QString  _path;
-    ArnLink*  _arnLink;
+    bool  _isFolder;
     bool  _isLastLink;
 
 public:
     ArnEvLinkCreate( const QString& path, ArnLink* arnLink, bool isLastLink);
+    ArnEvLinkCreate( const QString& path, bool isFolder, bool isLastLink);
     static QEvent::Type  type();
     virtual ArnEvent*  makeHeapClone();
 
     inline const QString&  path()  const
     { return _path;}
 
-    inline ArnLink*  arnLink()  const
-    { return _arnLink;}
+    inline bool  isFolder()  const
+    { return _isFolder;}
 
     inline bool  isLastLink()  const
     { return _isLastLink;}
@@ -197,19 +202,30 @@ public:
 };
 
 
+//! Link is retired (destroyed)
+/*! The event carries copies of the start link data (no link pointer), as a copy posted to
+ *  another thread can be handled after the start link is deleted.
+ */
 class ArnEvRetired : public ArnEvent
 {
-    ArnLink*  _startLink;
+    QString  _startPath;
+    bool  _isStartFolder;
     bool  _isBelow;
     bool  _isGlobal;
 
 public:
     ArnEvRetired( ArnLink* startLink, bool isBelow, bool isGlobal);
+    ArnEvRetired( const QString& startPath, bool isStartFolder, bool isBelow, bool isGlobal);
     static QEvent::Type  type();
     virtual ArnEvent*  makeHeapClone();
 
-    inline ArnLink*  startLink()  const
-    { return _startLink;}
+    //! Path of the link where the destroy started
+    inline const QString&  startPath()  const
+    { return _startPath;}
+
+    //! The destroy started at a folder (tree destroy)
+    inline bool  isStartFolder()  const
+    { return _isStartFolder;}
 
     inline bool  isBelow()  const
     { return _isBelow;}

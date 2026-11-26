@@ -253,7 +253,16 @@ ArnEvent*  ArnEvAtomicOp::makeHeapClone()
 ArnEvLinkCreate::ArnEvLinkCreate( const QString& path, ArnLink* arnLink, bool isLastLink)
     : ArnEvent( type())
     , _path( path)
-    , _arnLink( arnLink)
+    , _isFolder( arnLink && arnLink->isFolder())
+    , _isLastLink( isLastLink)
+{
+}
+
+
+ArnEvLinkCreate::ArnEvLinkCreate( const QString& path, bool isFolder, bool isLastLink)
+    : ArnEvent( type())
+    , _path( path)
+    , _isFolder( isFolder)
     , _isLastLink( isLastLink)
 {
 }
@@ -269,7 +278,7 @@ QEvent::Type  ArnEvLinkCreate::type()
 
 ArnEvent*  ArnEvLinkCreate::makeHeapClone()
 {
-    return (new ArnEvLinkCreate( _path, _arnLink, _isLastLink))->copyOpt( this);
+    return (new ArnEvLinkCreate( _path, _isFolder, _isLastLink))->copyOpt( this);
 }
 
 
@@ -325,7 +334,18 @@ ArnEvent*  ArnEvMonitor::makeHeapClone()
 
 ArnEvRetired::ArnEvRetired( ArnLink* startLink, bool isBelow, bool isGlobal)
     : ArnEvent( type())
-    , _startLink( startLink)
+    , _startPath( startLink ? startLink->linkPath() : QString())
+    , _isStartFolder( startLink && startLink->isFolder())
+    , _isBelow( isBelow)
+    , _isGlobal( isGlobal)
+{
+}
+
+
+ArnEvRetired::ArnEvRetired( const QString& startPath, bool isStartFolder, bool isBelow, bool isGlobal)
+    : ArnEvent( type())
+    , _startPath( startPath)
+    , _isStartFolder( isStartFolder)
     , _isBelow( isBelow)
     , _isGlobal( isGlobal)
 {
@@ -342,7 +362,7 @@ QEvent::Type ArnEvRetired::type()
 
 ArnEvent*  ArnEvRetired::makeHeapClone()
 {
-    return (new ArnEvRetired( _startLink, _isBelow, _isGlobal))->copyOpt( this);
+    return (new ArnEvRetired( _startPath, _isStartFolder, _isBelow, _isGlobal))->copyOpt( this);
 }
 
 
