@@ -933,6 +933,17 @@ void  ArnM::destroyLinkMain( ArnLink* link, ArnLink* startLink, bool isGlobal)
     if (!link)  return;
     if (link->isRetired())  return;  // This link is already retired
 
+    if (!link->parent()) {  // Root: only the children are destroyed, the root itself stays
+        for (int i = 0; i < link->children().size();) {
+            ArnLink*  dLink = link->children().at( i);
+            if (dLink->isRetired() || (dLink->linkPath() == Arn::pathLocal))  // Local is kept
+                ++i;
+            else
+                destroyLinkMain( dLink, dLink, isGlobal);  // Each child is its own start link
+        }
+        return;
+    }
+
     /// Mark this link as retired
     ArnLink::RetireType  rt;
     rt = startLink->isFolder() ? rt.Tree

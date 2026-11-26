@@ -1,8 +1,9 @@
 // ArnLib function test helper: runs one ArnM life case in this fresh process.
-// Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp
+// Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
 
 #include <ArnInc/ArnM.hpp>
+#include <ArnInc/ArnError.hpp>
 #include <ArnInc/ArnLib.hpp>
 #include <QCoreApplication>
 #include <QThread>
@@ -80,6 +81,32 @@ int  main( int argc, char* argv[])
         ArnM::setValue("/ft/b/v", 7);  // First ArnM use, no QCoreApplication yet
         QCoreApplication  app( argc, argv);
         ftReportLater( app, "/ft/b/v");
+        return app.exec();
+    }
+
+    if (mode == "destroyRoot") {  // Destroy of "/" destroys the children (not /Local/), root stays
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        ArnM::setValue("/ft/r/a", 1);
+        ArnM::setValue("/ft/r2/sub/b", 2);
+        int  retiredErr = 0;
+        QTimer::singleShot( 200, &app, [&]() {  // After postSetup() (Legal, Metric)
+            QObject::connect( &ArnM::instance(), &ArnM::errorLogSig, &app,
+                              [&retiredErr]( const QString&, uint code, void*) {
+                if (code == ArnError::Retired)  ++retiredErr;
+            });
+            ArnM::destroyLink("/");
+            QTimer::singleShot( 100, &app, [&]() {
+                ArnM::setValue("/ft/r/new", 5);
+                ftOut("rootUsable", ArnM::valueInt("/ft/r/new") == 5);
+                ftOut("oldGone",    !ArnM::exist("/ft/r/a") && !ArnM::exist("/ft/r2/sub/b"));
+                ftOut("localKept",  ArnM::exist( ftLegalPath)
+                                 && ArnM::exist("/Local/Sys/Metric/ObjectLeaves/value"));
+                ftOut("retiredErr", retiredErr);
+                ftOut("legal",      ArnM::exist( ftLegalPath));
+                app.quit();
+            });
+        });
         return app.exec();
     }
 

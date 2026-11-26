@@ -311,6 +311,8 @@ public slots:
     //! Destroy the _Arn Data Object_ at _path_
     /*! The link (_Arn Data Object_) will be removed locally and optionally from server
      *  and all connected clients. Server is allways forcing global destroy.
+     *  The root path "/" destroys all its children except the local tree "/Local/",
+     *  the root itself stays.
      *  \param[in] path
      *  \param[in] isGlobal If true, removes from server and all connected clients,
      *                      otherwise only local link.

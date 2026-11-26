@@ -101,6 +101,10 @@ it any more. A destroy can be local (only this tree) or global (also spread over
 * The start link decides the retire type for the whole destroy: a folder gives Tree,
   a leaf gives LeafGlobal or LeafLocal depending on isGlobal.
 
+* The root "/" is never retired. A destroy of "/" destroys each child of the root as its own
+  start link, except the local tree "/Local/", which is kept (it is never synced, and ArnM keeps
+  references to its own system links there). This is also done for a remote delete of "/".
+
 ### Retire phase ###
 * The start link's tree is recursively traversed and every link is first marked as retired,
   with the retire type set (LeafLocal, LeafGlobal or Tree). A link that is already retired is

@@ -15,6 +15,7 @@ private slots:
     void  testFirstUseBeforeApp();
     void  testCleanExit_data();
     void  testCleanExit();
+    void  testDestroyRoot();
 };
 
 
@@ -72,6 +73,25 @@ void  FtArnM::testCleanExit()
     UT_RUN_HELPER( FT_PROCPATH, QStringList() << mode, out, err, exitCode);
     QCOMPARE( exitCode, 0);
     QVERIFY( out.contains("legal"));  // Ran to the end
+    const char*  badTexts[] = { "Timers cannot", "QThread: Destroyed", "QObject::killTimer",
+                                "QBasicTimer", "Cannot create children", nullptr };
+    for (int i = 0; badTexts[i]; ++i)
+        QVERIFY2( !err.contains( badTexts[i]), qPrintable( err));
+}
+
+
+//// Destroy of "/" destroys its children except /Local/, the root stays usable
+void  FtArnM::testDestroyRoot()
+{
+    QMap<QString,int>  out;
+    QString  err;
+    int  exitCode = -1;
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "destroyRoot", out, err, exitCode);
+    QCOMPARE( exitCode, 0);
+    QCOMPARE( out.value("rootUsable", -1), 1);  // New objects can be created
+    QCOMPARE( out.value("oldGone", -1), 1);
+    QCOMPARE( out.value("localKept", -1), 1);   // /Local/Sys/... not destroyed
+    QCOMPARE( out.value("retiredErr", -1), 0);
     const char*  badTexts[] = { "Timers cannot", "QThread: Destroyed", "QObject::killTimer",
                                 "QBasicTimer", "Cannot create children", nullptr };
     for (int i = 0; badTexts[i]; ++i)
