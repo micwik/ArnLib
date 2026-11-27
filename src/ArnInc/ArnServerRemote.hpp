@@ -80,6 +80,8 @@ private slots:
 
 private:
     void  updateSessionValue();
+    void  publishWhoIAm();
+    bool  _isLoggedIn;
     ArnServerRemote*  _arnServerRemote;
     ArnServerSession*  _arnServerSession;
     QString  _sessionPath;
@@ -106,6 +108,9 @@ private:
 [About Sharing Arn Data Objects](\ref gen_shareArnobj)
 
 The remote objects are available at Arn path "/Local/Sys/Server/".
+
+The WhoIAm entries of a client (see ArnClient::setWhoIAm()) are published under its session
+path when the session is authorized, i.e. after login, or at once when no login is needed.
 
 <b>Example usage</b> \n \code
     // In class declare

@@ -1,6 +1,6 @@
 # ArnLib – Improvement & Bug Review
 
-Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-08
+Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-27 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4))
 Scope: everything under `src/` (core, sync/network, client/server, persist, RPC, zeroconf/discover, script/QML), plus build files and tests.
 
 **Constraint:** Qt 4, 5 and 6 must all stay supported. Every suggested fix below is meant to work with all three. Use `#if QT_VERSION` guards or `ArnCompat` where the APIs differ, and avoid C++11-only syntax in code that Qt4 builds compile.
@@ -479,6 +479,157 @@ Suggest asserting or logging when first used outside `QCoreApplication::instance
 [tests/ArnUtest1/](../tests/ArnUtest1/) contains old Qt 5.15 build outputs (`*.o`, `moc_*.cpp`, `ArnUtest1.moc`, `qrc_*.cpp`, `Makefile`). They are git-ignored, so `git status` doesn't show them. A Qt6 shadow build picks up the stale `ArnUtest1.moc` (through `#include "ArnUtest1.moc"`, which finds the source dir first) and fails with "This file was generated using the moc from 5.15.1".
 **Fix:** `make distclean` (or delete them) in the source dir, and use shadow builds only. Optionally add a note to [doc/Install.md](Install.md).
 **Done:** the 85 stale files were removed (`ArnUtest1.pro.user` kept), a Qt6 shadow build of ArnUtest1 now builds and passes. [ArnUtest1.pro](../tests/ArnUtest1/ArnUtest1.pro) warns when a stale `ArnUtest1.moc` is found in the source dir, and [doc/Install.md](Install.md) has a note.
+
+---
+
+## Review 2 – 2026-11-27 (commit b9d34b4)
+
+Reviewed commit: `b9d34b4` (branch `fix2026`) · Review date: 2026-11-27
+Scope: all of `src/` again (link, items, events, ArnM, sync/login, client, server, server remote, persist, RPC, depend, monitor, pipe, valve, discover, zeroconf, QML, script jobs). Items already covered by the first review are not repeated.
+Found by reading the code, **not yet reproduced** by tests. **Verdict** per item: *Confirmed* = the code path is clear, *Plausible* = depends on timing or usage.
+Same constraint as above: fixes must work with Qt 4, 5 and 6.
+
+### Checklist (Review 2)
+
+#### High
+- [x] **H8** WhoIAm keys from the client become server tree paths before login: memory DoS and spoofed session info – [src/ArnServerRemote.cpp:131](../src/ArnServerRemote.cpp#L131) – fixed (paths created after login)
+- [ ] **H9** Use after free: events delivered to an `ArnAdaptItem` that another thread deleted – [src/ArnLink.cpp:254](../src/ArnLink.cpp#L254)
+
+#### Medium
+- [ ] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367)
+- [ ] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60)
+- [ ] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130)
+- [ ] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108)
+- [ ] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580)
+- [ ] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320)
+
+#### Low
+- [ ] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88)
+- [ ] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591)
+- [ ] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203)
+- [ ] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110)
+- [ ] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421)
+- [ ] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120)
+- [ ] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398)
+- [ ] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235)
+
+### Details (Review 2)
+
+#### H8 – WhoIAm keys become server tree paths, before login
+**Where:** [src/ArnServerRemote.cpp:120-138](../src/ArnServerRemote.cpp#L120), the info handler [src/ArnSync.cpp:1850](../src/ArnSync.cpp#L1850)
+**Problem:** `onInfoReceived(WhoIAm)` runs `ArnM::setValue( _sessionPath + wimXsm.key(i) + "/value", ...)` for every key in the client's WhoIAm. The keys are not checked. WhoIAm is exchanged in the info phase, before login, and the server answers every `info type=WhoIAm`, so a client can send it any number of times.
+**Impact (pre-login, remote):**
+- Memory DoS: one 1 MB line (`receiveLineMaxPreLogin`) with short distinct keys creates about 10⁵ links, and nothing limits the number of lines. The links stay until the session ends (`shutdown()` destroys the session path).
+- Spoofing: keys like `LoginName`, `HostIp`, `HostName`, `name` overwrite the session's own status values, e.g. a not logged in client can show `LoginName=admin` in ArnBrowser. A key with `/` creates arbitrary sub trees, and `Kill` writes the kill mode (own session only).
+- Only when the server application uses `ArnServerRemote`.
+
+**Fix:** accept only a fixed set of keys (`Agent`, `UserName`, … as documented), or put the entries under a `WhoIAm/` subfolder with a key check (no `/`, no `!`, not empty, limited count and length). Write them once per session (ignore later WhoIAm in ArnServerRemoteSession).
+**Verdict:** Confirmed.
+
+**Done (another way):** the WhoIAm paths are only created for an authorized session, so the keys are post-login input (trusted, no key filter):
+- `ArnServerRemoteSession::publishWhoIAm()` creates `<session>/<Key>/value` from `ArnServerSession::remoteWhoIAm()`. It runs at WhoIAm when the session already has rights (no login demanded or `noLoginNets`: `getAllow()` is not None from the start, same behaviour as before), otherwise at `loginCompleted`, before `LoginName/value` is set, so a WhoIAm key can't hide the real login name. A WhoIAm after login is published again.
+- Before login only the fixed `name` value is updated (from `Agent`/`UserName`), so a session that fails login can still be identified.
+- Nothing new is stored: `ArnSync` keeps only the latest WhoIAm, and a repeated WhoIAm before login just replaces it (bounded by the H5 pre-login line limit).
+- No wire or API change; `ArnServerRemoteSession` is not exported, so its new members don't affect the ABI. `ArnServerRemote` doc says when the entries appear.
+
+**Tests:** ArnUtest2 `UtNet2::testWhoIAmAfterLogin` (no login demanded: published at once; demanded, not logged in: `name` set but no `Agent/value` or `LoginName/value`; logged in: `Agent/value` and `LoginName/value`). It fails on the old code. Qt 6.6.3 and Qt 5.15.2: ArnUtest1, ArnUtest2, ArnFTest1 and ArnTestAll pass.
+
+#### H9 – Use after free of an ArnAdaptItem in another thread
+**Where:** [src/ArnLink.cpp:243-273](../src/ArnLink.cpp#L243) (`sendArnEvent`), [src/ArnCoreItem.cpp:69](../src/ArnCoreItem.cpp#L69), [src/ArnAdaptItem.cpp:684](../src/ArnAdaptItem.cpp#L684) (`thread()`), [:764](../src/ArnAdaptItem.cpp#L764)
+**Problem:** `ArnAdaptItem::thread()` returns the current thread ("no real affinity"), so `ArnLink::sendArnEvent()` always puts an ArnAdaptItem in `subscrInThread`. The list is collected under the link mutex, but delivered by `sendEventsInThread()` after the unlock. If thread A deletes the item in that window (`~ArnBasicItem` → `close()` → `unsubscribe()` gets the lock just after B released it), thread B then calls `sendArnEventItem()` on freed memory. If A only closes it, B still calls the changed callback of a closed item (`setTarget(this)` is set again by B).
+**Impact:** heap use after free / crash, for ArnAdaptItem used from several threads, which is its purpose. Local, not remote.
+**Fix (to be chosen):**
+- Deliver to ArnAdaptItem recipients while still holding the link mutex (it is recursive now, so a callback setting the same link works; a callback locking other links gets a lock order risk).
+- Or a per item guard: `sendArnEventItem()` and `~ArnAdaptItem` share a guard (e.g. ref count in the link's subscribe entry) so the destructor waits until a delivery in progress is done.
+
+**Verdict:** Plausible (race window, not reproduced).
+
+#### M14 – ArnItemB handles inhibited events
+**Where:** [src/ArnItemB.cpp:357-426](../src/ArnItemB.cpp#L357), inhibit in [src/ArnEvent.cpp:167](../src/ArnEvent.cpp#L167), called from `ArnBasicItem::close()` [src/ArnBasicItem.cpp:200](../src/ArnBasicItem.cpp#L200); same gap in `ArnItemNetEar::customEvent()` [src/ArnItemNet.cpp:462](../src/ArnItemNet.cpp#L462)
+**Problem:** events from another thread are posted to the ArnItemB (QObject). At `close()` they are inhibited by clearing `target`. `ArnBasicItemEventHandler::defaultEvent()` checks `target`, but `ArnItemB::doEvent()` does not, so the stale event is still handled.
+**Impact:**
+- A closed item emits `changed()` (value 0/empty) or `arnLinkDestroyed()`.
+- An item that was reopened on another path (`open()` closes first) emits the old link's pipe data (ArnPipe gets a message from the old pipe), and an old Retired event emits `arnLinkDestroyed()` for the new link: `ArnRpc::destroyPipe()` then deletes the new pipe, `ArnPersist::doArnDestroy()` removes the new item from its maps.
+- Only when the value is set from another thread than the item's (threaded link).
+
+**Fix:** at the start of `ArnItemB::customEvent()` skip `doEvent()` for an Arn event with `target() == arnNullptr`, but still call `ArnBasicItem::arnEvent()`. Same check in `ArnItemNetEar::customEvent()` before its own handling.
+**Verdict:** Confirmed.
+
+#### M15 – Uninitialized `_isAtomicOpProvider`
+**Where:** [src/ArnLink.cpp:60-87](../src/ArnLink.cpp#L60), member [src/ArnLink.hpp:185](../src/ArnLink.hpp#L185), used at [src/ArnLink.cpp:470](../src/ArnLink.cpp#L470), [:515](../src/ArnLink.cpp#L515), [:560](../src/ArnLink.cpp#L560), [src/ArnSync.cpp:1640](../src/ArnSync.cpp#L1640)
+**Problem:** the constructor sets all other bitfields, but not `_isAtomicOpProvider`. The neighbouring bitfield writes only touch their own bits, so the bit keeps whatever the heap had, e.g. from a deleted link.
+**Impact:** on a bidir link `setBits`/`addValue` may be applied locally instead of sent to the provider (or the reverse), and the server applies a remote `atomop` on a link that is not a provider. Random, depends on heap reuse.
+**Fix:** `_isAtomicOpProvider = false;` in the constructor.
+**Verdict:** Confirmed.
+
+#### M16 – Uninitialized `ArnItemQml::_variantType`
+**Where:** [src/ArnQml.cpp:130-136](../src/ArnQml.cpp#L130), member [src/ArnInc/ArnQml.hpp:420](../src/ArnInc/ArnQml.hpp#L420), used at [src/ArnQml.cpp:194](../src/ArnQml.cpp#L194)
+**Problem:** the constructor sets `_isCompleted` and `_useUuid`, not `_variantType`. (`ArnItemJs` has `= 0` in the header; that C++11 form can't be used here, since QML Qt4 must build.)
+**Impact:** a QML `variant` write without `variantType` converts to a random type id: the value is dropped with "Can't convert" or stored as a wrong type. Reading `variantType` gives a random type name.
+**Fix:** `_variantType = 0;` in the constructor.
+**Verdict:** Confirmed.
+
+#### M17 – ArnDynamicSignals with more than 8 parameters
+**Where:** [src/ArnRpc.cpp:98-133](../src/ArnRpc.cpp#L98), [`addSignal()` :136](../src/ArnRpc.cpp#L136)
+**Problem:** `qt_metacall()` fills `MQGenericArgument args[8]` for every parameter of the signal, and `addSignal()` accepts any number. `invoke()` takes at most 8 arguments anyway.
+**Impact:** a sender signal (ArnSapi `rq_`/`pv_` signal, `addSenderSignals`) with 9 or 10 parameters writes past the stack array on each emit. Local API mistake, not remote input.
+**Fix:** in `addSignal()`, refuse a signal with more than 8 parameters, log `ArnError::RpcInvokeError` and return false.
+**Verdict:** Confirmed.
+
+#### M18 – Discover browser index -1
+**Where:** [src/ArnDiscover.cpp:573-585](../src/ArnDiscover.cpp#L573), [`newServiceInfo()` :738](../src/ArnDiscover.cpp#L738)
+**Problem:** `newServiceInfo()` returns -1 when the name already exists. `onServiceAdded()` only has `Q_ASSERT(index >= 0)`, then emits `serviceAdded(-1, name)` and runs `doNextState( d->_activeServInfos[-1])`. The name already exists e.g. when the application called `resolve(name)` (public in `ArnDiscoverBrowserB`) before browse reported the service, or after a browse remove and a manual resolve.
+**Impact:** out of bounds access in release builds (crash or memory corruption). Input is the local mDNS network.
+**Fix:** for an existing name, update its browse id and domain (or just return); never use an index < 0.
+**Verdict:** Plausible.
+
+#### M19 – Dependency on state id 0 never completes
+**Where:** [src/ArnDepend.cpp:225](../src/ArnDepend.cpp#L225), [:320](../src/ArnDepend.cpp#L320)
+**Problem:** `add(service, stateId)` turns on the state check for `stateId >= 0` (doc: -1 = don't care), but `stateCheck()` accepts only `stateId > 0`.
+**Impact:** `add("X", 0)` never emits `completed()`, the refresh timer runs forever. 0 is the offer's start state.
+**Fix:** `slot->stateId >= 0` in `stateCheck()`.
+**Verdict:** Confirmed.
+
+#### L10 – Uninitialized `_emitChangedVariant`
+[src/ArnItem.cpp:83-94](../src/ArnItem.cpp#L83): all `_emitChanged*` counters are set except `_emitChangedVariant`. Since 0e1266c `doItemUpdate()` really uses it, so with a non zero start value every update does a needless `toVariant()` and emits `changed(QVariant)` with no receiver.
+**Fix:** `_emitChangedVariant = 0;`. **Verdict:** Confirmed.
+
+#### L11 – Real precision in threaded pipe `addValue`
+[src/ArnLink.cpp:589-592](../src/ArnLink.cpp#L589): `QByteArray::number( newValue)` gives 6 significant digits, `setValue(ARNREAL)` uses `digits10` ([:350](../src/ArnLink.cpp#L350)). Receivers of the pipe value data get a rounded value.
+**Fix:** same format as `setValue(ARNREAL)` (`'g'`, `digits10`, float/double). **Verdict:** Confirmed.
+
+#### L12 – ArnMonitor restart
+[src/ArnMonitor.cpp:142-205](../src/ArnMonitor.cpp#L142): every `start()` (also `setMonitorPath()`, QML path change) adds `connect( arnLinkDestroyed → monitorClosed)` again, so `monitorClosed()` is emitted once per earlier start. `start()` also keeps `_foundChilds`, so a new start on the same path hides `arnChildFound` for the already known children (`reStart()` clears it).
+**Fix:** `Qt::UniqueConnection` (Qt ≥ 4.6) or connect once in `init()`, and clear `_foundChilds` in `start()`. **Verdict:** Confirmed.
+
+#### L13 – Mutex held across destroyLink in ArnClient
+[src/ArnClient.cpp:1106-1122](../src/ArnClient.cpp#L1106): `onCommandDelete()` (remote delete) keeps `QMutexLocker` on `d->_mutex` while `ArnM::destroyLink()` runs synchronously. The Retired event reaches `ArnSync::customEvent()`; for a monitor item it calls `doArnMonEvent()`, which calls `_toRemotePathCB` → `getLocalRemotePath()` when the client has no remote Read right (free paths only, [src/ArnSync.cpp:2112](../src/ArnSync.cpp#L2112)). That locks the same non-recursive QMutex: self-deadlock of the main thread.
+**Fix:** find `localPath` under the lock, release it, then call `destroyLink()`. **Verdict:** Plausible (needs monitor + free path client + server delete).
+
+#### L14 – Mount point prefix compare
+[src/ArnClient.cpp:416-427](../src/ArnClient.cpp#L416), lookups at [:834](../src/ArnClient.cpp#L834) and [:1115](../src/ArnClient.cpp#L1115): `localPath`/`remotePath` are stored as given (no trailing `/`) and compared with `startsWith`.
+- `addMountPoint("/Mnt/ab")` is refused as "not exclusive" when `/Mnt/a` exists.
+- A remote delete of `/Srv/ab/x` matches remote mount `/Srv/a`; `changeBasePath()` (which adds `/`) then returns the path unchanged and `ArnM::destroyLink("/Srv/ab/x")` destroys a local path outside the mount (post-login, server side).
+
+**Fix:** store both paths with a trailing `/` (as `Arn::changeBasePath()` does). **Verdict:** Confirmed.
+
+#### L15 – Persist rm with raw path
+[src/ArnPersist.cpp:1118-1124](../src/ArnPersist.cpp#L1118): the file branch of `sapiRm()` calls `removeFilePersistItem( path)` with the path as received, while `_pathPersistMap` keys are `Arn::convertPath( relPath, EmptyOk)` (the folder branch converts). With a relative path (no leading `/`) the file is removed, but the item stays File type, and its next value change writes the file again.
+**Fix:** `removeFilePersistItem( Arn::convertPath( relPath, Arn::NameF::EmptyOk))`. **Verdict:** Confirmed.
+
+#### L16 – Job priority 0
+[src/ArnScriptJobs.cpp:396-400](../src/ArnScriptJobs.cpp#L396): `curPrio -= 100 / startPrio` divides by zero for `addJob( cfg, 0)` (SIGFPE in cooperative mode after the first job switch). Negative priorities also give odd scheduling.
+**Fix:** clamp `prio` to at least 1 in `addJob()` and document it. **Verdict:** Confirmed.
+
+#### L17 – ArnItemJs template constructor
+[src/ArnScript.cpp:234-239](../src/ArnScript.cpp#L234), helper [:417](../src/ArnScript.cpp#L417): `ArnItem( arnItemFromJsValue( itemTemplate, *this), path, parent)` runs before the QObject base of `this` is constructed. When the JS value is not an ArnItem, `new ArnItem( &defParent)` gives it this unconstructed object as parent (undefined behaviour), and the item is kept as a useless child.
+**Fix:** use a function-static non-template `ArnItem` as fallback (the constructor only reads it and logs "Should be template"), no parent needed. **Verdict:** Confirmed.
+
+### Suggested order (Review 2)
+1. **M15, M16, L10, M19, L11, L15, L16**: one-line fixes.
+2. **H8**: pre-login input, small local fix in ArnServerRemote.
+3. **M14, M17, M18, L12, L13, L14, L17**: small, local changes; add tests (closed/reopened item in another thread, discover add after resolve).
+4. **H9**: threading design, choose a fix first.
 
 ---
 

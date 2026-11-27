@@ -90,6 +90,7 @@ private slots:
 
     void  testCommands();
     void  testWhoIAm();
+    void  testWhoIAmAfterLogin();
     void  testChatAndKill();
     void  testTraffic();
     void  testReadOnlyUser();
@@ -175,6 +176,46 @@ void  UtNet2::testWhoIAm()
     QTRY_COMPARE_WITH_TIMEOUT( client->remoteWhoIAm().valueString("Name"), QString("UtServer"), 3000);
     QVERIFY( session);
     QTRY_COMPARE_WITH_TIMEOUT( session->remoteWhoIAm().valueString("Name"), QString("UtClient"), 3000);
+}
+
+
+//// H8: ArnServerRemote creates the WhoIAm paths only for an authorized session
+void  UtNet2::testWhoIAmAfterLogin()
+{
+    XStringMap  cliWho;
+    cliWho.add("Agent", "UtClient");
+
+    for (int run = 0; run < 3; ++run) {  // 0: no login demanded, 1: not logged in, 2: logged in
+        newServer( run > 0);
+        server->start( 0, QHostAddress::LocalHost);
+        ArnServerRemote  remote;
+        remote.startUseServer( server);
+        newClient( QString(), (run == 1) ? QString() : QString("rw"));
+        client->setWhoIAm( cliWho);
+        connectClient();
+        if (run == 1)
+            QTRY_VERIFY_WITH_TIMEOUT( loginCodes.contains( 0), 8000);
+        else
+            QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT( !sessionPath().isEmpty(), 3000);
+        QString  sPath = sessionPath();
+        QTRY_VERIFY_WITH_TIMEOUT( ArnM::valueString( sPath + "name").contains("UtClient"), 3000);
+
+        if (run == 1) {
+            QTest::qWait( 200);
+            QVERIFY( !ArnM::exist( sPath + "Agent/value"));
+            QVERIFY( !ArnM::exist( sPath + "LoginName/value"));
+        }
+        else {
+            QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( sPath + "Agent/value"), QString("UtClient"), 3000);
+        }
+        if (run == 2)
+            QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( sPath + "LoginName/value"), QString("rw"), 3000);
+
+        cleanup();
+        init();
+        QTRY_VERIFY_WITH_TIMEOUT( sessionPath().isEmpty(), 3000);
+    }
 }
 
 

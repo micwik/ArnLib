@@ -49,6 +49,7 @@ ArnServerRemoteSession::ArnServerRemoteSession( ArnServerSession* arnServerSessi
     _arnServerRemote  = arnServerRemote;
     _killCountdown    = 0;
     _pollCount        = 0;
+    _isLoggedIn       = false;
 
     QSslSocket*  socket = _arnServerSession->socket();
     QHostAddress  remAddr = socket->peerAddress();
@@ -128,12 +129,24 @@ void  ArnServerRemoteSession::onInfoReceived( int type)
         _clientAgent    = wimXsm.valueString("Agent");
         _clientUserName = wimXsm.valueString("UserName");
         updateSessionValue();
-        for (int i = 0; i < wimXsm.size(); ++i) {
-            ArnM::setValue( _sessionPath + wimXsm.key(i) + "/value", wimXsm.value(i));
-        }
+        // The keys become paths, only create them for an authorized session (no login needed)
+        if (_isLoggedIn || _arnServerSession->getAllow().isAny( Arn::Allow::All))
+            publishWhoIAm();
         break;
     }
     default:;
+    }
+}
+
+
+//// Publish the latest WhoIAm of the client, one path per key
+void  ArnServerRemoteSession::publishWhoIAm()
+{
+    if (_sessionPath.isNull())  return;  // Retired
+
+    Arn::XStringMap  wimXsm = _arnServerSession->remoteWhoIAm();
+    for (int i = 0; i < wimXsm.size(); ++i) {
+        ArnM::setValue( _sessionPath + wimXsm.key(i) + "/value", wimXsm.value(i));
     }
 }
 
@@ -142,6 +155,8 @@ void  ArnServerRemoteSession::onLoginCompleted()
 {
     if (_sessionPath.isNull())  return;  // Retired
 
+    _isLoggedIn = true;
+    publishWhoIAm();  // Before LoginName, a WhoIAm key can't hide the real login name
     ArnM::setValue( _sessionPath + "LoginName/value", _arnServerSession->loginUserName());
 }
 
