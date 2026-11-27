@@ -7,6 +7,7 @@
 #include <ArnInc/ArnPipe.hpp>
 #include <ArnInc/ArnError.hpp>
 #include <ArnInc/Arn.hpp>
+#include <private/ArnItem_p.hpp>
 #include <QtTest>
 #include <QSignalSpy>
 #include <QTemporaryDir>
@@ -79,6 +80,7 @@ private slots:
     void  testArnMErrorLog();
     void  testPendingEventsOfDeletedItem();
     void  testStaleEventsOfClosedItem();
+    void  testItemVariantSignalInit();
 };
 
 
@@ -836,6 +838,24 @@ void  UtItem::testStaleEventsOfClosedItem()
     QCOMPARE( staleClosed.loadAcquire(), 0);  // No changed() after close
     QCOMPARE( staleReopen.loadAcquire(), 0);  // No changed() from the old link after reopen
     QVERIFY( got8.loadAcquire());  // The reopened item gets its own events
+}
+
+
+//// L10: changed(QVariant) counter starts at 0, also when the private data gets dirty memory
+void  UtItem::testItemVariantSignalInit()
+{
+    //// The freed block is reused by the next same size allocation, new ArnItemPrivate.
+    //// Another allocator may not reuse it, then this test can't catch the bug (no false fail).
+    void*  mem = ::operator new( sizeof( ArnItemPrivate));
+    memset( mem, 0xff, sizeof( ArnItemPrivate));  // quint16 counter 0xffff wraps to 0 at connect
+    ::operator delete( mem);
+
+    const QString  path = "/ut/item/varInit/v";
+    ArnItem  item( path);
+    QSignalSpy  spy( &item, SIGNAL(changed(QVariant)));
+    ArnM::setValue( path, 7);
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 2000);
+    QCOMPARE( spy.at(0).at(0).toInt(), 7);
 }
 
 QObject*  newUtItem()  { return new UtItem; }

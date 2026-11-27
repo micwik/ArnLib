@@ -504,7 +504,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320) – fixed
 
 #### Low
-- [ ] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88)
+- [x] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88) – fixed
 - [ ] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591)
 - [ ] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203)
 - [ ] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110)
@@ -609,6 +609,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L10 – Uninitialized `_emitChangedVariant`
 [src/ArnItem.cpp:83-94](../src/ArnItem.cpp#L83): all `_emitChanged*` counters are set except `_emitChangedVariant`. Since 0e1266c `doItemUpdate()` really uses it, so with a non zero start value every update does a needless `toVariant()` and emits `changed(QVariant)` with no receiver.
 **Fix:** `_emitChangedVariant = 0;`. **Verdict:** Confirmed.
+**Done:** `_emitChangedVariant = 0;` in the `ArnItemPrivate` constructor. Besides the needless emit, a start value of 0xffff (`quint16`) wrapped to 0 at the first connect, so that receiver never got `changed(QVariant)`.
+**Tests:** ArnUtest1 `UtItem::testItemVariantSignalInit`: a freed block of `sizeof(ArnItemPrivate)` filled with 0xff is reused by the new item's private data; a `changed(QVariant)` spy must get the update. On the old code the spy gets nothing.
 
 #### L11 – Real precision in threaded pipe `addValue`
 [src/ArnLink.cpp:589-592](../src/ArnLink.cpp#L589): `QByteArray::number( newValue)` gives 6 significant digits, `setValue(ARNREAL)` uses `digits10` ([:350](../src/ArnLink.cpp#L350)). Receivers of the pipe value data get a rounded value.

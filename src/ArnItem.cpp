@@ -91,6 +91,7 @@ ArnItemPrivate::ArnItemPrivate()
     _emitChangedBool      = 0;
     _emitChangedString    = 0;
     _emitChangedByteArray = 0;
+    _emitChangedVariant   = 0;
 }
 
 
