@@ -17,6 +17,9 @@
 #include <QCoreApplication>
 #include <QProcess>
 #include <QFileInfo>
+#include <QFile>
+#include <QTemporaryFile>
+#include <QRegularExpression>
 #include <QMap>
 #include <functional>
 #include <cstdio>
@@ -154,10 +157,26 @@ inline bool  utRunHelper( const QString& path, const QStringList& args, QMap<QSt
     } while (0)
 
 
+//// Result of one test class, from its QtTest "Totals:" line
+struct UtTotals
+{
+    QString  name;  // Class name
+    int  pass = 0;
+    int  fail = 0;
+    int  skip = 0;
+    int  blacklist = 0;
+    qint64  ms = 0;
+    bool  valid = false;  // Totals line found
+};
+
+
 //// Run several QtTest classes in this one process.
 /// Test function names given on the command line are only passed to the classes that
 /// have them, so e.g. "ArnUtest1 testRpcBasic" works. Options are passed to all classes.
-inline int  utRunTests( const QList<QObject*>& tests, int argc, char* argv[])
+/// With totals, the result of each run class is appended there (an extra txt logger to a
+/// temporary file gives its "Totals:" line), the console output is kept.
+inline int  utRunTests( const QList<QObject*>& tests, int argc, char* argv[],
+                        QList<UtTotals>* totals = nullptr)
 {
     static const char*  optWithValue[] = { "-o", "-maxwarnings", "-iterations", "-median",
                                            "-minimumvalue", "-minimumtotal", "-eventdelay",
@@ -179,6 +198,24 @@ inline int  utRunTests( const QList<QObject*>& tests, int argc, char* argv[])
             funcs += a;
     }
 
+    if (totals) {  // Keep the console logger when adding the totals logger
+        static const char*  fmtFlags[] = { "-txt", "-csv", "-xml", "-lightxml", "-junitxml",
+                                           "-teamcity", "-tap", nullptr };
+        bool  hasOut = opts.contains("-o");
+        for (int i = 0; !hasOut && (i < opts.size()); ++i) {
+            for (int k = 0; fmtFlags[k]; ++k) {
+                if (opts.at(i) == fmtFlags[k]) {
+                    opts[i] = "-o";  // Old style format flag to console logger
+                    opts.insert( i + 1, QByteArray("-,") + QByteArray( fmtFlags[k] + 1));
+                    hasOut = true;
+                    break;
+                }
+            }
+        }
+        if (!hasOut)
+            opts << "-o" << "-,txt";
+    }
+
     int  status = 0;
     QList<QByteArray>  unknown = funcs;  // Not found in any class
     foreach (QObject* t, tests) {
@@ -193,11 +230,35 @@ inline int  utRunTests( const QList<QObject*>& tests, int argc, char* argv[])
         if (!funcs.isEmpty() && myFuncs.isEmpty())  continue;  // Nothing selected in this class
 
         QList<QByteArray>  args;
-        args << QByteArray( argv[0]) << opts << myFuncs;
+        args << QByteArray( argv[0]) << opts;
+        QTemporaryFile  totFile;
+        if (totals && totFile.open())
+            args << "-o" << (QFile::encodeName( totFile.fileName()) + ",txt");
+        args << myFuncs;
         QVector<char*>  argp;
         for (int i = 0; i < args.size(); ++i)
             argp += args[i].data();
         status |= QTest::qExec( t, argp.size(), argp.data());
+
+        if (totals) {
+            UtTotals  tot;
+            tot.name = QString::fromLatin1( t->metaObject()->className());
+            QFile  f( totFile.fileName());
+            if (f.open( QIODevice::ReadOnly)) {
+                QRegularExpression  re("Totals: (\\d+) passed, (\\d+) failed, (\\d+) skipped, "
+                                       "(\\d+) blacklisted, (\\d+)ms");
+                QRegularExpressionMatch  m = re.match( QString::fromUtf8( f.readAll()));
+                if (m.hasMatch()) {
+                    tot.pass      = m.captured(1).toInt();
+                    tot.fail      = m.captured(2).toInt();
+                    tot.skip      = m.captured(3).toInt();
+                    tot.blacklist = m.captured(4).toInt();
+                    tot.ms        = m.captured(5).toLongLong();
+                    tot.valid     = true;
+                }
+            }
+            totals->append( tot);
+        }
     }
     foreach (const QByteArray& f, unknown) {
         std::fprintf( stderr, "Unknown test function: %s\n", f.constData());
