@@ -67,6 +67,7 @@ ArnLink::ArnLink( ArnLink *parent, const QString& name, Arn::LinkFlags flags)
     _objectName      = name_;
     _isFolder        = flags.is( flags.Folder);
     _isProvider      = name_.endsWith('!');
+    _isAtomicOpProvider = false;
     _type            = Arn::DataType::Null;
     _twin            = arnNullptr;
     _subscribeTab    = arnNullptr;

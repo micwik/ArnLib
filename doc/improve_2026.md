@@ -497,7 +497,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### Medium
 - [x] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367) – fixed
-- [ ] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60)
+- [x] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60) – fixed
 - [ ] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130)
 - [ ] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108)
 - [ ] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580)
@@ -566,6 +566,9 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** on a bidir link `setBits`/`addValue` may be applied locally instead of sent to the provider (or the reverse), and the server applies a remote `atomop` on a link that is not a provider. Random, depends on heap reuse.
 **Fix:** `_isAtomicOpProvider = false;` in the constructor.
 **Verdict:** Confirmed.
+
+**Done:** `_isAtomicOpProvider = false;` in the `ArnLink` constructor.
+**Tests:** ArnUtest1 `UtItem::testAtomicOps` now creates and destroys a provider leaf 20 times, and checks that each new leaf (often in the freed memory) is not a provider. On the old code it fails already at the first new leaf in a normal Qt 6 build (glibc reuses the chunk).
 
 #### M16 – Uninitialized `ArnItemQml::_variantType`
 **Where:** [src/ArnQml.cpp:130-136](../src/ArnQml.cpp#L130), member [src/ArnInc/ArnQml.hpp:420](../src/ArnInc/ArnQml.hpp#L420), used at [src/ArnQml.cpp:194](../src/ArnQml.cpp#L194)

@@ -443,6 +443,20 @@ void  UtItem::testAtomicOps()
     QVERIFY( !ArnM::isAtomicOpProvider("/ut/item/atom/pv!"));
     ArnM::setAtomicOpProvider("/ut/item/atom/pv!");
     QVERIFY( ArnM::isAtomicOpProvider("/ut/item/atom/pv!"));
+
+    //// M15: a new link is never provider, also in the memory of a deleted provider link
+    const QString  reuse = "/ut/item/atom/reuse/";
+    ArnItem  folder;
+    QVERIFY( folder.openFolder( reuse));  // Kept, only leaves are created and deleted
+    for (int i = 0; i < 20; ++i) {
+        ArnM::setAtomicOpProvider( reuse + "p");
+        QVERIFY( ArnM::isAtomicOpProvider( reuse + "p"));
+        ArnM::destroyLink( reuse + "p");  // Deleted at once (main thread, no reference)
+        QVERIFY( !ArnM::exist( reuse + "p"));
+        QString  newPath = reuse + "n" + QString::number( i);
+        ArnM::setValue( newPath, 1);
+        QVERIFY2( !ArnM::isAtomicOpProvider( newPath), qPrintable( newPath));
+    }
 }
 
 
