@@ -52,6 +52,7 @@ private slots:
     void  testArnPipeSeq();
     void  testArnItemValve();
     void  testArnDependLocal();
+    void  testArnDependStateId();
 };
 
 
@@ -458,6 +459,32 @@ void  UtLocal::testArnDependLocal()
     connect( &dep, &ArnDepend::completed, this, [&completed]() { completed = true; });
     dep.startMonitor();
     QTRY_VERIFY_WITH_TIMEOUT( completed, 5000);
+}
+
+
+//// M19: dependency on a state id completes when the offer reaches it, also for id 0
+void  UtLocal::testArnDependStateId()
+{
+    ArnDependOffer  offer;
+    offer.advertise("UtDepState");  // State id 0
+
+    ArnDepend  dep;
+    dep.add("UtDepState", 0);
+    bool  completed = false;
+    connect( &dep, &ArnDepend::completed, this, [&completed]() { completed = true; });
+    dep.startMonitor();
+    QTRY_VERIFY_WITH_TIMEOUT( completed, 5000);
+
+    offer.setStateId( 1);
+    ArnDepend  dep2;
+    dep2.add("UtDepState", 2);
+    bool  completed2 = false;
+    connect( &dep2, &ArnDepend::completed, this, [&completed2]() { completed2 = true; });
+    dep2.startMonitor();
+    QTest::qWait( 300);
+    QVERIFY( !completed2);  // State id 1 is below 2
+    offer.setStateId( 2);
+    QTRY_VERIFY_WITH_TIMEOUT( completed2, 5000);
 }
 
 

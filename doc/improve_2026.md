@@ -500,8 +500,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60) – fixed
 - [x] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130) – fixed
 - [x] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108) – fixed
-- [ ] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580)
-- [ ] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320)
+- [x] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580) – Ok, not reachable with public classes
+- [x] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320) – fixed
 
 #### Low
 - [ ] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88)
@@ -595,7 +595,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Problem:** `newServiceInfo()` returns -1 when the name already exists. `onServiceAdded()` only has `Q_ASSERT(index >= 0)`, then emits `serviceAdded(-1, name)` and runs `doNextState( d->_activeServInfos[-1])`. The name already exists e.g. when the application called `resolve(name)` (public in `ArnDiscoverBrowserB`) before browse reported the service, or after a browse remove and a manual resolve.
 **Impact:** out of bounds access in release builds (crash or memory corruption). Input is the local mDNS network.
 **Fix:** for an existing name, update its browse id and domain (or just return); never use an index < 0.
-**Verdict:** Plausible.
+**Verdict:** Ok, no change. The premise above is wrong: `resolve()` and `browse()` are protected in `ArnDiscoverBrowserB`, and the class rule ([src/ArnInc/ArnDiscover.hpp:224](../src/ArnInc/ArnDiscover.hpp#L224)) says they may never be used on the same instance. `ArnDiscoverBrowser` exposes only browse and `ArnDiscoverResolver` only resolve. `ArnZeroConfBrowser` drops a second add of the same name ([src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)). Only a custom subclass breaking the rule could get index -1.
 
 #### M19 – Dependency on state id 0 never completes
 **Where:** [src/ArnDepend.cpp:225](../src/ArnDepend.cpp#L225), [:320](../src/ArnDepend.cpp#L320)
@@ -603,6 +603,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** `add("X", 0)` never emits `completed()`, the refresh timer runs forever. 0 is the offer's start state.
 **Fix:** `slot->stateId >= 0` in `stateCheck()`.
 **Verdict:** Confirmed.
+**Done:** `stateCheck()` accepts `slot->stateId >= 0`. A slot added by state name keeps the default `stateId = -1`, so it can't complete on the id.
+**Tests:** ArnUtest1 `UtLocal::testArnDependStateId`: `add(service, 0)` completes at the offer's start state; `add(service, 2)` does not complete at state id 1 and completes at 2. On the old code the state 0 dependency never completes.
 
 #### L10 – Uninitialized `_emitChangedVariant`
 [src/ArnItem.cpp:83-94](../src/ArnItem.cpp#L83): all `_emitChanged*` counters are set except `_emitChangedVariant`. Since 0e1266c `doItemUpdate()` really uses it, so with a non zero start value every update does a needless `toVariant()` and emits `changed(QVariant)` with no receiver.

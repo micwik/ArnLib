@@ -317,7 +317,7 @@ void  ArnDepend::stateCheck( DepSlot* slot)
         slot->isStateOk = true;
         doDepOk( slot);
     }
-    else if ((slot->stateId > 0) && (slot->arnStateId.toInt() >= slot->stateId)) {
+    else if ((slot->stateId >= 0) && (slot->arnStateId.toInt() >= slot->stateId)) {
         slot->isStateOk = true;
         doDepOk( slot);
     }
