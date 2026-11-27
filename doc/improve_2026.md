@@ -505,7 +505,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### Low
 - [x] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88) – fixed
-- [ ] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591)
+- [x] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591) – fixed
 - [ ] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203)
 - [ ] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110)
 - [ ] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421)
@@ -615,6 +615,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L11 – Real precision in threaded pipe `addValue`
 [src/ArnLink.cpp:589-592](../src/ArnLink.cpp#L589): `QByteArray::number( newValue)` gives 6 significant digits, `setValue(ARNREAL)` uses `digits10` ([:350](../src/ArnLink.cpp#L350)). Receivers of the pipe value data get a rounded value.
 **Fix:** same format as `setValue(ARNREAL)` (`'g'`, `digits10`, float/double). **Verdict:** Confirmed.
+**Done:** `addValue(ARNREAL)` builds the pipe value data like `setValue(ARNREAL)`: `'g'` with `digits10` for float or double (`ARNREAL_FLOAT`). The int variants (`setValue(int)`, `setBits`, `addValue(int)`) were already exact.
+**Tests:** ArnUtest1 `UtItem::testPipeAddRealPrecision`: threaded pipe link, atomic op provider on the `!` side, `addValue(1.0/3)` on the plain side; a second item's `changed(QString)` must give 1/3 within 1e-12. On the old code it gets "0.333333".
 
 #### L12 – ArnMonitor restart
 [src/ArnMonitor.cpp:142-205](../src/ArnMonitor.cpp#L142): every `start()` (also `setMonitorPath()`, QML path change) adds `connect( arnLinkDestroyed → monitorClosed)` again, so `monitorClosed()` is emitted once per earlier start. `start()` also keeps `_foundChilds`, so a new start on the same path hides `arnChildFound` for the already known children (`reStart()` clears it).

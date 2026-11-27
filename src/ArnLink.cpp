@@ -588,8 +588,13 @@ void  ArnLink::addValue( ARNREAL value, int sendId, bool useUncrossed)
     }
 
     if (_mutex && _isPipeMode) {
+#if defined( ARNREAL_FLOAT)
         QByteArray  valueData = QByteArray( 1, char( Arn::ExportCode::String)) +
-                                QByteArray::number( newValue);
+                                QByteArray::number( newValue, 'g', std::numeric_limits<float>::digits10);
+#else
+        QByteArray  valueData = QByteArray( 1, char( Arn::ExportCode::String)) +
+                                QByteArray::number( newValue, 'g', std::numeric_limits<double>::digits10);
+#endif
         doValueChanged( sendId, &valueData);
     }
     else {

@@ -81,6 +81,7 @@ private slots:
     void  testPendingEventsOfDeletedItem();
     void  testStaleEventsOfClosedItem();
     void  testItemVariantSignalInit();
+    void  testPipeAddRealPrecision();
 };
 
 
@@ -856,6 +857,28 @@ void  UtItem::testItemVariantSignalInit()
     ArnM::setValue( path, 7);
     QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 2000);
     QCOMPARE( spy.at(0).at(0).toInt(), 7);
+}
+
+
+//// L11: threaded pipe addValue(real) sends the value with full precision
+void  UtItem::testPipeAddRealPrecision()
+{
+    const QString  path = "/ut/item/pipeReal/v";
+    ArnM::setAtomicOpProvider( path + "!");  // addValue() on the plain side is done there
+    ArnItem  a( path);
+    a.setPipeMode();
+    UtPeek::linkSetThreaded( &a);  // Threaded pipe sends the value data with the change
+    ArnItem  b( path);
+    QSignalSpy  spy( &b, SIGNAL(changed(QString)));
+
+    a.addValue( ARNREAL( 1.0) / 3);  // Local update of this side, which is 0 from start
+    QTRY_VERIFY_WITH_TIMEOUT( spy.count() >= 1, 2000);
+    QString  last = spy.last().at(0).toString();
+#if defined( ARNREAL_FLOAT)
+    QVERIFY2( qAbs( last.toFloat() - 1.0f / 3) < 1e-6f, qPrintable( last));
+#else
+    QVERIFY2( qAbs( last.toDouble() - 1.0 / 3) < 1e-12, qPrintable( last));
+#endif
 }
 
 QObject*  newUtItem()  { return new UtItem; }
