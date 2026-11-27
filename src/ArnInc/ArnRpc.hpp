@@ -245,6 +245,12 @@ public:
      */
     bool  isHeartBeatOk()  const;
 
+    //! Make the _sender_ signals starting with _prefix_ do rpc calls
+    /*! The called rpc function is the signal name without _prefix_.
+     *  A signal with more than 8 parameters is skipped and an error is logged.
+     *  \param[in] sender is the object with the signals.
+     *  \param[in] prefix selects the signals, e.g. "rq_".
+     */
     void  addSenderSignals( QObject* sender, const QString& prefix);
 
     //! Calls a named remote procedure

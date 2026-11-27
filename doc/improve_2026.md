@@ -499,7 +499,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367) – fixed
 - [x] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60) – fixed
 - [x] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130) – fixed
-- [ ] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108)
+- [x] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108) – fixed
 - [ ] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580)
 - [ ] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320)
 
@@ -586,6 +586,9 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** a sender signal (ArnSapi `rq_`/`pv_` signal, `addSenderSignals`) with 9 or 10 parameters writes past the stack array on each emit. Local API mistake, not remote input.
 **Fix:** in `addSignal()`, refuse a signal with more than 8 parameters, log `ArnError::RpcInvokeError` and return false.
 **Verdict:** Confirmed.
+
+**Done:** `ArnRpc::addSenderSignals()` skips a signal with more than 8 parameters and logs `ArnError::RpcInvokeError` ("Rpc signal has more than 8 parameters, skipped: <signature>"). `ArnDynamicSignals::addSignal()` also refuses it (returns false, not connected), as a guard for other callers. `addSenderSignals()` is now documented in `ArnRpc.hpp`. No ABI or wire change.
+**Tests:** ArnUtest1 `UtRpc::testRpcSenderMaxArgs`: a sender with `sig_two(int,int)` and `sig_nine(9 × int)`, the 2-parameter signal makes an rpc call, the 9-parameter one is logged and sends nothing. On the old code it fails (no error logged, and the emit would write past `args[8]`).
 
 #### M18 – Discover browser index -1
 **Where:** [src/ArnDiscover.cpp:573-585](../src/ArnDiscover.cpp#L573), [`newServiceInfo()` :738](../src/ArnDiscover.cpp#L738)

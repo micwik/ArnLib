@@ -137,6 +137,7 @@ bool  ArnDynamicSignals::addSignal( QObject *sender, int signalId, const QByteAr
 {
     const QMetaObject*  metaObject = sender->metaObject();
     QMetaMethod  method = metaObject->method( signalId);
+    if (method.parameterTypes().size() > 8)  return false;  // qt_metacall() and invoke() take max 8 args
 
     Slot  slot;
     slot.funcName  = funcName;
@@ -450,6 +451,12 @@ void  ArnRpc::addSenderSignals( QObject* sender, const QString& prefix)
         && methodSignCompHead.startsWith( methodSignComp)  // Starts with same signatur ...
         && hasSameParamNames( method, metaObject->method( methodIdCompHead)))  // and same param names
             continue;  // Skip it, to prohibit multiple rpc calls.
+
+        if (method.parameterTypes().size() > 8) {  // Max 8 args for an rpc call
+            errorLog( QString(tr("Rpc signal has more than 8 parameters, skipped: ")) +
+                      QString::fromLatin1( methodSign), ArnError::RpcInvokeError);
+            continue;
+        }
 
         methodSignCompHead = methodSignComp;
         methodIdCompHead   = methodId;

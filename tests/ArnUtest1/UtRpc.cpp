@@ -38,6 +38,16 @@ private:
 };
 
 
+//// Sender signals for addSenderSignals()
+class UtRpcSigSender : public QObject
+{
+    Q_OBJECT
+signals:
+    void  sig_two( int a, int b);
+    void  sig_nine( int a1, int a2, int a3, int a4, int a5, int a6, int a7, int a8, int a9);
+};
+
+
 //// Provider rpc + requester pipe on a local path
 struct UtRpcPair
 {
@@ -100,6 +110,7 @@ class UtRpc : public QObject
 private slots:
     void  testRpcBasic();
     void  testRpcManyArgs();
+    void  testRpcSenderMaxArgs();
     void  testRpcIncludeSender();
     void  testRpcBinaryArgs();
     void  testRpcHeartbeat();
@@ -157,6 +168,25 @@ void  UtRpc::testRpcManyArgs()
     QTest::qWait( 200);
     QCOMPARE( p.recv.n, 0);
     QVERIFY( err.count( ArnError::RpcReceiveError) >= 2);
+}
+
+
+//// M17: a sender signal with more than 8 parameters is skipped (no stack overflow)
+void  UtRpc::testRpcSenderMaxArgs()
+{
+    UtErrCatch  err;
+    UtRpcPair  p;
+    QVERIFY( p.open("/ut/rpc/sig/p"));
+    UtRpcSigSender  sender;
+    p.rpc.addSenderSignals( &sender, "sig_");
+    QVERIFY( err.count( ArnError::RpcInvokeError) >= 1);
+    QVERIFY( err.contains("sig_nine"));
+
+    emit sender.sig_two( 1, 2);
+    QTRY_VERIFY_WITH_TIMEOUT( p.replies.contains("two"), 2000);
+    emit sender.sig_nine( 1, 2, 3, 4, 5, 6, 7, 8, 9);
+    QTest::qWait( 100);
+    QVERIFY2( !p.replies.contains("nine"), p.replies.constData());
 }
 
 
