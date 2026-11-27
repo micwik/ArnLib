@@ -359,8 +359,11 @@ void  ArnItemB::customEvent( QEvent* ev)
     // This has to handle all demands of ArnEvent handling, i.e finish with ArnBasicItem::arnEvent(...)
     // customEvent() in inherited class to ArnItemB must call this member at end.
 
-    doEvent( ev);
-    ArnBasicItem::arnEvent( ev, false);  // Will call selected ArnEventhandler
+    // An inhibited event (target cleared at close) is stale, e.g. from the link before a reopen
+    bool  isInhibited = ArnEvent::isArnEvent( ev->type()) && !static_cast<ArnEvent*>( ev)->target();
+    if (!isInhibited)
+        doEvent( ev);
+    ArnBasicItem::arnEvent( ev, false);  // Will call selected ArnEventhandler (checks target itself)
 }
 
 

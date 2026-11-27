@@ -493,10 +493,10 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### High
 - [x] **H8** WhoIAm keys from the client become server tree paths before login: memory DoS and spoofed session info – [src/ArnServerRemote.cpp:131](../src/ArnServerRemote.cpp#L131) – fixed (paths created after login)
-- [ ] **H9** Use after free: events delivered to an `ArnAdaptItem` that another thread deleted – [src/ArnLink.cpp:254](../src/ArnLink.cpp#L254)
+- [x] **H9** Use after free: events delivered to an `ArnAdaptItem` that another thread deleted – [src/ArnLink.cpp:254](../src/ArnLink.cpp#L254) – no change, documented
 
 #### Medium
-- [ ] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367)
+- [x] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367) – fixed
 - [ ] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60)
 - [ ] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130)
 - [ ] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108)
@@ -544,6 +544,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 **Verdict:** Plausible (race window, not reproduced).
 
+**Done:** no code change, by decision. No users of ArnAdaptItem were found outside ArnLib's own tests, and a fix needs either a delivery guard (unsubscribe waits for deliveries in other threads) or delivery under the link lock (lock order deadlock risk for callbacks that set other links, e.g. a twin). The rule is documented in [src/ArnInc/ArnAdaptItem.hpp](../src/ArnInc/ArnAdaptItem.hpp): callbacks run in the thread that changes the object, after its lock is released, so don't delete an ArnAdaptItem while another thread can change the same object, and after `close()` a callback already in progress can still be called (class description, and notes on `~ArnAdaptItem()` and `close()`). The fix options above stay for later.
+
 #### M14 – ArnItemB handles inhibited events
 **Where:** [src/ArnItemB.cpp:357-426](../src/ArnItemB.cpp#L357), inhibit in [src/ArnEvent.cpp:167](../src/ArnEvent.cpp#L167), called from `ArnBasicItem::close()` [src/ArnBasicItem.cpp:200](../src/ArnBasicItem.cpp#L200); same gap in `ArnItemNetEar::customEvent()` [src/ArnItemNet.cpp:462](../src/ArnItemNet.cpp#L462)
 **Problem:** events from another thread are posted to the ArnItemB (QObject). At `close()` they are inhibited by clearing `target`. `ArnBasicItemEventHandler::defaultEvent()` checks `target`, but `ArnItemB::doEvent()` does not, so the stale event is still handled.
@@ -553,7 +555,10 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - Only when the value is set from another thread than the item's (threaded link).
 
 **Fix:** at the start of `ArnItemB::customEvent()` skip `doEvent()` for an Arn event with `target() == arnNullptr`, but still call `ArnBasicItem::arnEvent()`. Same check in `ArnItemNetEar::customEvent()` before its own handling.
-**Verdict:** Confirmed.
+**Verdict:** Co
+
+**Done:** `ArnItemB::customEvent()` skips `doEvent()` for an Arn event with `target() == arnNullptr` (inhibited at close), but still calls `ArnBasicItem::arnEvent()`, whose handler checks `target` itself. `ArnItemNetEar::customEvent()` does the same check before its own handling. `ArnMonitor::customEvent()` already checked `target` and ends in `ArnItemB::customEvent()`, so it is covered too. In-thread (direct) delivery always sets `target`, so it is not affected. No header, ABI or wire change.
+**Tests:** ArnUtest1 `UtItem::testStaleEventsOfClosedItem` (worker thread item: no `changed()` after `close()` with pending events, none from the old link after `open()` on another path, and the new link's events still arrive). It fails on the old code (two stale `changed(0)`).nfirmed.
 
 #### M15 – Uninitialized `_isAtomicOpProvider`
 **Where:** [src/ArnLink.cpp:60-87](../src/ArnLink.cpp#L60), member [src/ArnLink.hpp:185](../src/ArnLink.hpp#L185), used at [src/ArnLink.cpp:470](../src/ArnLink.cpp#L470), [:515](../src/ArnLink.cpp#L515), [:560](../src/ArnLink.cpp#L560), [src/ArnSync.cpp:1640](../src/ArnSync.cpp#L1640)
@@ -629,7 +634,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 1. **M15, M16, L10, M19, L11, L15, L16**: one-line fixes.
 2. **H8**: pre-login input, small local fix in ArnServerRemote.
 3. **M14, M17, M18, L12, L13, L14, L17**: small, local changes; add tests (closed/reopened item in another thread, discover add after resolve).
-4. **H9**: threading design, choose a fix first.
+4. **H9**: documented only (no code change).
 
 ---
 

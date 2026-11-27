@@ -78,6 +78,7 @@ private slots:
     void  testArnMFile();
     void  testArnMErrorLog();
     void  testPendingEventsOfDeletedItem();
+    void  testStaleEventsOfClosedItem();
 };
 
 
@@ -752,6 +753,76 @@ void  UtItem::testPendingEventsOfDeletedItem()
     QVERIFY( got42.loadAcquire());  // The reopened item still gets its events
 }
 
+
+//// M14: events posted before close (inhibited) don't emit changed(), also after a reopen
+void  UtItem::testStaleEventsOfClosedItem()
+{
+    const QString  pathA = "/ut/item/stale/a";
+    const QString  pathB = "/ut/item/stale/b";
+    ArnM::setValue( pathB, 7);
+    QSemaphore  ready, go;
+    QAtomicInt  staleClosed, staleReopen, got8;
+    QThread*  worker = QThread::create( [&]() {
+        auto  spin = []( int ms) {
+            QElapsedTimer  t;
+            t.start();
+            while (t.elapsed() < ms)
+                QCoreApplication::processEvents( QEventLoop::AllEvents, 10);
+        };
+        QAtomicInt  stale;
+        ArnItem*  it = new ArnItem( pathA);
+        it->setIgnoreSameValue( false);
+        QObject::connect( it, QOverload<int>::of( &ArnItem::changed), [&stale, &got8]( int v) {
+            if (v == 8)  got8 = 1;
+            else         stale.fetchAndAddRelaxed(1);
+        });
+        //// Part 1: close with pending events
+        ready.release();
+        go.acquire();  // Main has posted events
+        it->close();
+        spin( 50);
+        staleClosed = stale.loadAcquire();
+
+        //// Part 2: reopen on another path with a pending event
+        stale = 0;
+        it->open( pathA);
+        ready.release();
+        go.acquire();  // Main has posted an event
+        it->open( pathB);  // Close (inhibit the pending event) and open other path
+        spin( 50);
+        staleReopen = stale.loadAcquire();
+        ready.release();
+        go.acquire();  // Main has set 8 on the new path
+        QElapsedTimer  t;
+        t.start();
+        while (!got8.loadAcquire() && (t.elapsed() < 3000))
+            spin( 10);
+        delete it;
+    });
+    worker->start();
+
+    bool  isReady = false;  // QTRY evaluates again at the end, keep the acquired state
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);
+    ArnM::setValue( pathA, 1);
+    ArnM::setValue( pathA, 2);
+    go.release();
+
+    isReady = false;
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);
+    ArnM::setValue( pathA, 3);
+    go.release();
+
+    isReady = false;
+    QTRY_VERIFY_WITH_TIMEOUT( isReady || (isReady = ready.tryAcquire()), 3000);
+    ArnM::setValue( pathB, 8);
+    go.release();
+
+    QTRY_VERIFY_WITH_TIMEOUT( worker->isFinished(), 5000);
+    delete worker;
+    QCOMPARE( staleClosed.loadAcquire(), 0);  // No changed() after close
+    QCOMPARE( staleReopen.loadAcquire(), 0);  // No changed() from the old link after reopen
+    QVERIFY( got8.loadAcquire());  // The reopened item gets its own events
+}
 
 QObject*  newUtItem()  { return new UtItem; }
 

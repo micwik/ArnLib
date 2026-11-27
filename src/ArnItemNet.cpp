@@ -461,6 +461,10 @@ void  ArnItemNetEar::doReopen()
 
 void  ArnItemNetEar::customEvent( QEvent* ev)
 {
+    // An inhibited event (target cleared at close) is stale, only the base handling
+    if (ArnEvent::isArnEvent( ev->type()) && !static_cast<ArnEvent*>( ev)->target())
+        return ArnItem::customEvent( ev);
+
     int  evIdx = ev->type() - ArnEvent::baseType();
     switch (evIdx) {
     case ArnEvent::Idx::LinkCreate:

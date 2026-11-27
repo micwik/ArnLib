@@ -61,6 +61,12 @@ _Arn Data object_. Deleting the ArnAdaptItem won't effect the _Arn Data object_.
 This class is thread-safe, so any thread could use its instances. This includes booth
 Qt (based on QThread) and non Qt started thread.
 
+Callbacks are called in the thread that changes the _Arn Data Object_, after its internal
+lock is released. So don't delete an ArnAdaptItem while another thread can change the same
+_Arn Data Object_, a callback to the item may be in progress. Delete it in the thread that
+changes the object, or when no other thread does. After close(), a callback already in
+progress can still be called.
+
 For callbacks it's easiest to use setChangedCallback() and setLinkDestroyedCallback()
 when this is sufficient. For advanced usage it's also possible to use setArnEventCallback()
 which gives all possible events but is more complicated and includes decoding of an event
@@ -151,6 +157,10 @@ public:
      */
     ArnAdaptItem( const ArnAdaptItem& other);
 
+    //! Destructor, closes the handle
+    /*! \note Don't delete while another thread can change the same _Arn Data Object_,
+     *        a callback to this item may be in progress (see class description).
+     */
     virtual  ~ArnAdaptItem();
 
     //! Open a handle to an _Arn Data Object_
@@ -160,6 +170,9 @@ public:
     bool  open( const QString& path);
 
     //! Close the handle
+    /*! \note A callback already in progress in another thread can still be called after
+     *        close() (see class description).
+     */
     void  close();
 
     //! Destroy the _Arn Data Object_
