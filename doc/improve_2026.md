@@ -506,7 +506,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### Low
 - [x] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88) – fixed
 - [x] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591) – fixed
-- [ ] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203)
+- [x] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203) – fixed
 - [ ] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110)
 - [ ] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421)
 - [ ] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120)
@@ -621,6 +621,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L12 – ArnMonitor restart
 [src/ArnMonitor.cpp:142-205](../src/ArnMonitor.cpp#L142): every `start()` (also `setMonitorPath()`, QML path change) adds `connect( arnLinkDestroyed → monitorClosed)` again, so `monitorClosed()` is emitted once per earlier start. `start()` also keeps `_foundChilds`, so a new start on the same path hides `arnChildFound` for the already known children (`reStart()` clears it).
 **Fix:** `Qt::UniqueConnection` (Qt ≥ 4.6) or connect once in `init()`, and clear `_foundChilds` in `start()`. **Verdict:** Confirmed.
+**Done:** `start()` clears `_foundChilds` and connects `arnLinkDestroyed → monitorClosed` with `Qt::UniqueConnection`.
+**Tests:** ArnUtest1 `UtMonitor::testStartAgain`: a second `start()` on the same path gives `arnChildFound` again for both present children, and destroying the folder gives exactly one `monitorClosed`. On the old code the second start reports nothing.
 
 #### L13 – Mutex held across destroyLink in ArnClient
 [src/ArnClient.cpp:1106-1122](../src/ArnClient.cpp#L1106): `onCommandDelete()` (remote delete) keeps `QMutexLocker` on `d->_mutex` while `ArnM::destroyLink()` runs synchronously. The Retired event reaches `ArnSync::customEvent()`; for a monitor item it calls `doArnMonEvent()`, which calls `_toRemotePathCB` → `getLocalRemotePath()` when the client has no remote Read right (free paths only, [src/ArnSync.cpp:2112](../src/ArnSync.cpp#L2112)). That locks the same non-recursive QMutex: self-deadlock of the main thread.

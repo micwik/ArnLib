@@ -146,6 +146,7 @@ bool  ArnMonitor::start( const QString& path, ArnClient* client)
     d->_arnClient = client;
     d->_monitorPath = inPathConvert( Arn::fullPath( path));
     if (!d->_monitorPath.endsWith("/"))  d->_monitorPath += "/";
+    d->_foundChilds.clear();  // New start, all children are reported again
 
     if (d->_localMonItem) {
         delete d->_localMonItem;
@@ -200,7 +201,7 @@ bool  ArnMonitor::start( const QString& path, ArnClient* client)
                                    );
     }
 
-    connect( this, SIGNAL(arnLinkDestroyed()), this, SIGNAL(monitorClosed()));
+    connect( this, SIGNAL(arnLinkDestroyed()), this, SIGNAL(monitorClosed()), Qt::UniqueConnection);
     return true;
 }
 

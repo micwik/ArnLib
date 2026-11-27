@@ -58,6 +58,7 @@ private slots:
     void  testDeleted();
     void  testModeChanged();
     void  testReStart();
+    void  testStartAgain();
     void  testClosed();
     void  testDeleteSeenInWorkerThread();
 };
@@ -188,6 +189,30 @@ void  UtMonitor::testReStart()
     QStringList  found = spyPaths( spyFound).mid( 2);
     found.sort();
     QCOMPARE( found, QStringList() << "/ut/mon/rs/a" << "/ut/mon/rs/b");
+}
+
+
+//// L12: start() again reports present children again and gives one monitorClosed
+void  UtMonitor::testStartAgain()
+{
+    ArnM::setValue("/ut/mon/sa/a", 1);
+    ArnM::setValue("/ut/mon/sa/b", 2);
+    ArnMonitor  mon;
+    QSignalSpy  spyFound( &mon, SIGNAL(arnChildFound(QString)));
+    QSignalSpy  spyClosed( &mon, SIGNAL(monitorClosed()));
+    QVERIFY( mon.start("/ut/mon/sa/"));
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 2, 2000);
+
+    QVERIFY( mon.start("/ut/mon/sa/"));
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 4, 2000);
+    QStringList  found = spyPaths( spyFound).mid( 2);
+    found.sort();
+    QCOMPARE( found, QStringList() << "/ut/mon/sa/a" << "/ut/mon/sa/b");
+
+    ArnM::destroyLink("/ut/mon/sa/");
+    QTRY_COMPARE_WITH_TIMEOUT( spyClosed.count(), 1, 2000);
+    QTest::qWait( 200);
+    QCOMPARE( spyClosed.count(), 1);
 }
 
 
