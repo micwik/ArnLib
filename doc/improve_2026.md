@@ -498,7 +498,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### Medium
 - [x] **M14** A closed or reopened `ArnItemB` still handles its inhibited (stale) posted events – [src/ArnItemB.cpp:367](../src/ArnItemB.cpp#L367) – fixed
 - [x] **M15** `ArnLink::_isAtomicOpProvider` is never initialized – [src/ArnLink.cpp:60](../src/ArnLink.cpp#L60) – fixed
-- [ ] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130)
+- [x] **M16** `ArnItemQml::_variantType` is never initialized – [src/ArnQml.cpp:130](../src/ArnQml.cpp#L130) – fixed
 - [ ] **M17** `ArnDynamicSignals` stack overflow for signals with more than 8 parameters – [src/ArnRpc.cpp:108](../src/ArnRpc.cpp#L108)
 - [ ] **M18** Discover browser indexes -1 when a service name already exists – [src/ArnDiscover.cpp:580](../src/ArnDiscover.cpp#L580)
 - [ ] **M19** `ArnDepend::add(service, 0)` never completes – [src/ArnDepend.cpp:320](../src/ArnDepend.cpp#L320)
@@ -576,6 +576,9 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** a QML `variant` write without `variantType` converts to a random type id: the value is dropped with "Can't convert" or stored as a wrong type. Reading `variantType` gives a random type name.
 **Fix:** `_variantType = 0;` in the constructor.
 **Verdict:** Confirmed.
+
+**Done:** `_variantType = 0;` in the `ArnItemQml` constructor (no variantType, no conversion).
+**Tests:** ArnUtest1 `UtQml::testQmlItemVariant`: an ArnItemQml constructed in memory filled with 0xbe (deterministic, like ASAN malloc fill) stores a `setVariant()` value as is and has an empty `variantType`; the same from QML (`it.variant = 'xyz'`). On the old code it fails with "Can't convert: type= -1094795586" and the value is dropped.
 
 #### M17 – ArnDynamicSignals with more than 8 parameters
 **Where:** [src/ArnRpc.cpp:98-133](../src/ArnRpc.cpp#L98), [`addSignal()` :136](../src/ArnRpc.cpp#L136)

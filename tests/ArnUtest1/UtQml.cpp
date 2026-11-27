@@ -43,6 +43,7 @@ private slots:
     void  cleanupTestCase();
     void  cleanup();
     void  testQmlItem();
+    void  testQmlItemVariant();
     void  testQmlArnSingleton();
     void  testQmlXStringMap();
     void  testQmlMonitor();
@@ -98,6 +99,36 @@ void  UtQml::testQmlItem()
 
     call( root.data(), "setValue", 9);
     QCOMPARE( ArnM::valueInt("/ut/qml/item/v"), 9);
+}
+
+
+//// M16: variant write without variantType stores the value as is
+void  UtQml::testQmlItemVariant()
+{
+    //// Deterministic: construct in memory filled with garbage (like ASAN malloc fill)
+    alignas( ArnItemQml) char  buf[ sizeof( ArnItemQml)];
+    memset( buf, 0xbe, sizeof( buf));
+    ArnItemQml*  it = new (buf) ArnItemQml;
+    QVERIFY( it->open("/ut/qml/var/v"));
+    it->setVariant( QVariant( QString("abc")));
+    QCOMPARE( ArnM::valueString("/ut/qml/var/v"), QString("abc"));
+    QVERIFY( it->variantType().isEmpty());
+    it->~ArnItemQml();
+
+    //// From QML
+    QString  err;
+    QScopedPointer<QObject>  root( create(
+        "import QtQml 2.0\n"
+        "import ArnLib 1.0\n"
+        "QtObject {\n"
+        "  property QtObject it: ArnItem { path: '/ut/qml/var/q' }\n"
+        "  function setVar(v) { it.variant = v }\n"
+        "  function varType() { return it.variantType }\n"
+        "}\n", err));
+    QVERIFY2( root, qPrintable( err));
+    call( root.data(), "setVar", QString("xyz"));
+    QCOMPARE( ArnM::valueString("/ut/qml/var/q"), QString("xyz"));
+    QCOMPARE( call( root.data(), "varType").toString(), QString());
 }
 
 

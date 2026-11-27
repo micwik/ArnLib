@@ -132,6 +132,7 @@ ArnItemQml::ArnItemQml( QObject* parent)
 {
     _isCompleted = false;
     _useUuid     = false;
+    _variantType = 0;  // No variantType, no conversion
 
     setIgnoreSameValue( true);
 }
