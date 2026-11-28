@@ -414,6 +414,9 @@ bool  ArnClient::addMountPointNL( const QString& localPath, const QString& remot
         return false;
     }
     QString  localPath_  = Arn::fullPath( localPath);
+    if (!localPath_.endsWith('/'))  localPath_ += '/';  // Folder path, "/a" is not a prefix of "/ab"
+    QString  remotePath_ = remotePath.isEmpty() ? localPath_ : Arn::fullPath( remotePath);
+    if (!remotePath_.endsWith('/'))  remotePath_ += '/';
 
     //// Make sure new path isn't within other mount points path and vice verse
     foreach (const MountPointSlot* mpSlot, d->_mountPoints) {
@@ -432,7 +435,7 @@ bool  ArnClient::addMountPointNL( const QString& localPath, const QString& remot
     bool  isOk = mpSlot->arnMountPoint->openFolder( localPath_);
     if (isOk) {
         mpSlot->localPath  = localPath_;
-        mpSlot->remotePath = remotePath.isEmpty() ? localPath_ : Arn::fullPath( remotePath);
+        mpSlot->remotePath = remotePath_;
         connect( mpSlot->arnMountPoint, SIGNAL(arnItemCreated(QString)), this, SLOT(createNewItem(QString)));
         connect( mpSlot->arnMountPoint, SIGNAL(arnTreeCreated(QString)),
                  this, SLOT(doCreateArnTree(QString)));
@@ -468,6 +471,7 @@ bool  ArnClient::removeMountPointNL( const QString& localPath)
     Q_D(ArnClient);
 
     QString  localPath_ = Arn::fullPath( localPath);
+    if (!localPath_.endsWith('/'))  localPath_ += '/';  // Mount points are stored as folder paths
 
     int mpSize = d->_mountPoints.size();
     for (int i = 0; i < mpSize; ++ i) {

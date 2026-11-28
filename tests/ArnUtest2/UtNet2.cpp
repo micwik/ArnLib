@@ -107,6 +107,7 @@ private slots:
     void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
+    void  testMountPointPrefix();
 };
 
 
@@ -603,6 +604,34 @@ void  UtNet2::testMountPointAfterDestroy()
     fresh = "n";
     QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "srv/new"), QString("n"), 3000);
     QVERIFY( !client->addMountPoint( base + "cli/", base + "srv/"));  // Mount point is still there
+}
+
+
+//// L14: mount points are folder paths, "/a" is not a prefix of "/ab"
+void  UtNet2::testMountPointPrefix()
+{
+    const QString  base = "/ut/net2/mpprefix/";
+    ArnClient  c;
+    QVERIFY( c.addMountPoint( base + "cli/a", base + "srv/a"));
+    QVERIFY( c.addMountPoint( base + "cli/ab", base + "srv/ab"));  // Exclusive to "cli/a"
+    QVERIFY( !c.addMountPoint( base + "cli/a/sub"));  // Within "cli/a"
+
+    QString  localMount, remoteMount;
+    QVERIFY( c.getLocalRemotePath( base + "cli/ab/v", localMount, remoteMount));
+    QCOMPARE( localMount, QString( base + "cli/ab/"));
+    QCOMPARE( remoteMount, QString( base + "srv/ab/"));
+
+    //// A remote delete outside the mount points destroys nothing local
+    QVERIFY( c.removeMountPoint( base + "cli/ab/"));  // Also found with trailing '/'
+    ArnM::setValue( base + "srv/ab/v", 1);
+    QVERIFY( QMetaObject::invokeMethod( &c, "onCommandDelete", Q_ARG( QString, base + "srv/ab/v")));
+    QVERIFY( ArnM::exist( base + "srv/ab/v"));
+
+    //// A remote delete inside the mount point is done at the local path
+    ArnM::setValue( base + "cli/a/w", 2);
+    QVERIFY( QMetaObject::invokeMethod( &c, "onCommandDelete", Q_ARG( QString, base + "srv/a/w")));
+    QVERIFY( !ArnM::exist( base + "cli/a/w"));
+    QVERIFY( c.removeMountPoint( base + "cli/a"));
 }
 
 

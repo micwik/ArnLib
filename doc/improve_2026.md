@@ -508,7 +508,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591) – fixed
 - [x] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203) – fixed
 - [x] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110) – fixed
-- [ ] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421)
+- [x] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421) – fixed
 - [ ] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120)
 - [ ] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398)
 - [ ] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235)
@@ -636,6 +636,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - A remote delete of `/Srv/ab/x` matches remote mount `/Srv/a`; `changeBasePath()` (which adds `/`) then returns the path unchanged and `ArnM::destroyLink("/Srv/ab/x")` destroys a local path outside the mount (post-login, server side).
 
 **Fix:** store both paths with a trailing `/` (as `Arn::changeBasePath()` does). **Verdict:** Confirmed.
+**Done:** `addMountPointNL()` stores the local and remote mount paths with a trailing `/` and uses them in the exclusive check; `removeMountPointNL()` normalizes the same way, so `removeMountPoint("/Mnt/a")` and `("/Mnt/a/")` both work. `getLocalRemotePath()` now returns the paths with `/`; its users pass them to `changeBasePath()`, which already adds it.
+**Tests:** ArnUtest2 `UtNet2::testMountPointPrefix`: mounts `cli/a` and `cli/ab` are both accepted, `cli/a/sub` refused; `getLocalRemotePath()` of `cli/ab/v` gives the `ab` mount; a remote delete of `srv/ab/v` (outside the mounts) destroys nothing, one of `srv/a/w` destroys `cli/a/w`; remove works with and without trailing `/`. On the old code the `cli/ab` mount is refused.
 
 #### L15 – Persist rm with raw path
 [src/ArnPersist.cpp:1118-1124](../src/ArnPersist.cpp#L1118): the file branch of `sapiRm()` calls `removeFilePersistItem( path)` with the path as received, while `_pathPersistMap` keys are `Arn::convertPath( relPath, EmptyOk)` (the folder branch converts). With a relative path (no leading `/`) the file is removed, but the item stays File type, and its next value change writes the file again.
