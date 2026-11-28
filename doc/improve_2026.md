@@ -688,7 +688,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
 - [x] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
 - [x] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
-- [ ] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
+- [x] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
 - [ ] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
 - [ ] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
 - [ ] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
@@ -776,6 +776,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L25 – ArnDepend without dependencies
 [src/ArnDepend.cpp:237-249](../src/ArnDepend.cpp#L237): `startMonitor()` only reaches `completed()` through `deleteSlot()` of the last slot. With an empty `_depTab` (e.g. dependencies added conditionally) it never emits `completed()`.
 **Fix:** if `_depTab` is empty, emit `completed()` (queued) and return. **Verdict:** Confirmed.
+**Done:** with no dependencies `startMonitor()` emits `completed()` queued (as for ok dependencies) and stays not started.
 
 #### L26 – Browse remove on one interface
 [src/ArnZeroConf.cpp:1017-1049](../src/ArnZeroConf.cpp#L1017): the browse callback ignores `iface`. dns_sd reports a service once per interface (and protocol). The second add is ignored, but the first remove (e.g. one interface goes down, or IPv6 goes away) emits `serviceRemoved()`, while the service is still reachable on the other interface. `ArnDiscoverBrowser` then drops it.

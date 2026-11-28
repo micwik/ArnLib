@@ -240,6 +240,11 @@ void  ArnDepend::startMonitor()
 
     if (d->_started)  return;  // Already started
 
+    if (d->_depTab.isEmpty()) {  // No dependencies, completed (queued as for ok dependencies)
+        QMetaObject::invokeMethod( this, "completed", Qt::QueuedConnection);
+        return;  // Not started, ok to start again as after completed
+    }
+
     // Connect & check all depency slots
     foreach( DepSlot* slot, d->_depTab) {
         connect( &slot->arnEchoPipe, SIGNAL(changed(QByteArray)), this, SLOT(echoCheck(QByteArray)));

@@ -52,6 +52,7 @@ private slots:
     void  testArnPipeSeq();
     void  testArnItemValve();
     void  testArnDependLocal();
+    void  testArnDependNone();
     void  testArnDependStateId();
 };
 
@@ -459,6 +460,18 @@ void  UtLocal::testArnDependLocal()
     connect( &dep, &ArnDepend::completed, this, [&completed]() { completed = true; });
     dep.startMonitor();
     QTRY_VERIFY_WITH_TIMEOUT( completed, 5000);
+}
+
+
+//// L25: a depend monitor without dependencies completes
+void  UtLocal::testArnDependNone()
+{
+    ArnDepend  dep;
+    dep.setMonitorName("UtDepNone");
+    QSignalSpy  spy( &dep, SIGNAL(completed()));
+    dep.startMonitor();
+    QCOMPARE( spy.count(), 0);  // Queued
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 2000);
 }
 
 
