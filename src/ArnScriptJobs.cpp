@@ -101,14 +101,13 @@ void  ArnScriptJobSingle::newScriptJob()
     _job = new ArnScriptJob( _jobConfig->id(), this);
     _job->setWatchDogTime(0);  // Default no abort for single (preemtive) job
     connect( _job, SIGNAL(errorText(QString)), _jobConfig, SIGNAL(errorText(QString)));
+    _watchdogThread->addWatchdog( _job->watchdog());  // Before setup, it also guards the script load and jobInit
 
     _jobConfig->doSetupJob( _job, _jobFactory);
     connect( _job, SIGNAL(scheduleRequest(int)),
              this, SLOT(doScheduleRequest(int)), Qt::QueuedConnection);
     connect( _job, SIGNAL(quitRequest(int)),
              this, SLOT(doQuitRequest(int)));  // High priority posted event
-
-    _watchdogThread->addWatchdog( _job->watchdog());
 }
 
 
@@ -380,6 +379,13 @@ void  ArnScriptJobs::start( Type type)
 
 void  ArnScriptJobs::doCooperativeStart()
 {
+    //// The watchdog must run for the script load, jobInit and the first jobEnter
+    connect( _watchdogThread, SIGNAL(ready()), this, SLOT(doCooperativeStartNow()));
+}
+
+
+void  ArnScriptJobs::doCooperativeStartNow()
+{
     // qDebug() << "ScrJobs: CooperativeStart";
     for (int i = 0; i < _jobSlots.size(); ++i) {
         JobSlot&  jobSlot = _jobSlots[i];
@@ -387,7 +393,8 @@ void  ArnScriptJobs::doCooperativeStart()
 
         connect( jobSlot.jobConfig, SIGNAL(scriptChanged(int)), this, SLOT(setScriptChanged(int)));
     }
-    doScheduleRequest(0);
+    //// Queued: a watchdog timeout during setup is posted before, it stops that job first
+    QMetaObject::invokeMethod( this, "doScheduleRequest", Qt::QueuedConnection, Q_ARG( int, 0));
 }
 
 
@@ -473,12 +480,11 @@ void  ArnScriptJobs::newScriptJob( JobSlot& jobSlot)
     }
     jobSlot.job = new ArnScriptJob( jobSlot.jobConfig->id(), this);
     connect( jobSlot.job, SIGNAL(errorText(QString)), jobSlot.jobConfig, SIGNAL(errorText(QString)));
+    _watchdogThread->addWatchdog( jobSlot.job->watchdog());  // Before setup, it also guards the script load and jobInit
 
     jobSlot.jobConfig->doSetupJob( jobSlot.job, _jobFactory);
     connect( jobSlot.job, SIGNAL(scheduleRequest(int)),
              this, SLOT(doScheduleRequest(int)), Qt::QueuedConnection);
-
-    _watchdogThread->addWatchdog( jobSlot.job->watchdog());
 }
 
 

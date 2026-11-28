@@ -186,6 +186,7 @@ signals:
 private slots:
     void  doScheduleRequest( int callerId);
     void  setScriptChanged( int id);
+    void  doCooperativeStartNow();
     void  doPreemtiveStartNow();
 
 private:

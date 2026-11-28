@@ -474,14 +474,18 @@ void ArnScriptWatchdog::setJsEngine( ARN_JSENGINE* jsEngine)
 // Threadsafe when using ARNUSE_SCRIPTJS
 void ArnScriptWatchdog::setTime( int timeMs)
 {
-    _lastTimeMs = timeMs;
-    if (_isSetup) {
 #ifdef ARNUSE_SCRIPTJS
+    //// Handed over to the watchdog thread (moved by this calling thread), its queued setup() runs before this
+    if (thread() != QThread::currentThread()) {
         QMetaObject::invokeMethod( this, [timeMs, this]() { this->setTimeNow( timeMs); }, Qt::QueuedConnection);
+        return;
+    }
+    _lastTimeMs = timeMs;  // Not handed over yet, used by setup()
 #else
+    _lastTimeMs = timeMs;
+    if (_isSetup)
         setTimeNow( timeMs);
 #endif
-    }
 }
 
 

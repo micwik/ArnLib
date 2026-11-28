@@ -257,8 +257,8 @@ void  UtScript::testScriptJobWatchdog()
     connect( ctrl, &ArnScriptJobControl::errorText, this,
              [&errTexts]( const QString& txt) { errTexts += txt; });
     ctrl->setName("UtJobLoop");
-    //// The watchdog thread is ready first after the event loop has run, so the endless
-    //// loop is in a later jobEnter() (not in jobInit() or the first jobEnter())
+    //// The endless loop is in a later jobEnter(), after some job switches. A loop in the
+    //// script load, jobInit() or the first jobEnter() is tested in ArnFTest1 (M26)
     ctrl->setScript(
         "var n = 0;"
         "function jobInit() { job.watchDog = 300; }"

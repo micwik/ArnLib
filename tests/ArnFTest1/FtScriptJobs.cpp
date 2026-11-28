@@ -1,5 +1,5 @@
-// ArnLib function tests: preemptive ArnScriptJobs stop, each case in a fresh helper process
-// (ArnFTestProc), as a failure is a hang or a crash.
+// ArnLib function tests: preemptive ArnScriptJobs stop and the cooperative watchdog, each case
+// in a fresh helper process (ArnFTestProc), as a failure is a hang or a crash.
 
 #include "../common/UtestCommon.hpp"
 #include <QtTest>
@@ -13,6 +13,8 @@ class FtScriptJobs : public QObject
 private slots:
     void  testPreemptiveDelete();
     void  testPreemptiveExit();
+    void  testCooperativeWatchdogSetup_data();
+    void  testCooperativeWatchdogSetup();
 };
 
 
@@ -49,6 +51,33 @@ void  FtScriptJobs::testPreemptiveExit()
     QCOMPARE( out.value("stopped", -1), 1);
     for (int i = 0; ftBadTexts[i]; ++i)
         QVERIFY2( !err.contains( ftBadTexts[i]), qPrintable( err));
+}
+
+
+//// M26: an endless loop in a cooperative job's top level code, jobInit() or first jobEnter()
+//// is aborted by the watchdog, no hang. After a setup timeout the job is not entered.
+void  FtScriptJobs::testCooperativeWatchdogSetup_data()
+{
+    QTest::addColumn<QString>("loopCase");
+    QTest::addColumn<int>("entered");
+    QTest::newRow("top")   << "top"   << 0;
+    QTest::newRow("init")  << "init"  << 0;
+    QTest::newRow("enter") << "enter" << 1;
+}
+
+
+void  FtScriptJobs::testCooperativeWatchdogSetup()
+{
+    QFETCH( QString, loopCase);
+    QFETCH( int, entered);
+    QMap<QString,int>  out;
+    QString  err;
+    int  exitCode = -1;
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "coopWatchdog" << loopCase, out, err, exitCode);
+    QCOMPARE( exitCode, 0);
+    QCOMPARE( out.value("timeout", -1), 1);
+    QVERIFY2( out.value("ms", 99999) < 2500, qPrintable( QString::number( out.value("ms", -1))));
+    QCOMPARE( out.value("entered", -1), entered);
 }
 
 

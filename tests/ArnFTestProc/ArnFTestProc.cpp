@@ -1,6 +1,7 @@
 // ArnLib function test helper: runs one case in this fresh process.
 // Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot  (ArnM life)
 //                                  | preemDelete | preemExit                    (script jobs)
+//                                  | coopWatchdog top|init|enter                (script jobs)
 //                                  | providerFolder | noCreateType               (Arn objects)
 // Built with asserts on (debug).
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
@@ -290,6 +291,54 @@ int  main( int argc, char* argv[])
         }  // Jobs deleted with owner, no event loop running
         ftReportStopped( path);
         return ret;
+    }
+
+    if (mode == "coopWatchdog") {  // M26: endless loop in script setup or first jobEnter is aborted
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        QByteArray  loopCase = argc > 2 ? QByteArray( argv[2]) : QByteArray();
+        QByteArray  script;
+        if (loopCase == "top")
+            script = "job.watchDog = 300;"
+                     "function jobInit() {}"
+                     "function jobEnter() { arn.setIntNum('/ft/cw/entered', 1);  job.yield(); }"
+                     "function jobLeave() {}"
+                     "while (true) {}";
+        else if (loopCase == "init")
+            script = "function jobInit() { job.watchDog = 300;  while (true) {} }"
+                     "function jobEnter() { arn.setIntNum('/ft/cw/entered', 1);  job.yield(); }"
+                     "function jobLeave() {}";
+        else if (loopCase == "enter")
+            script = "function jobInit() { job.watchDog = 300; }"
+                     "function jobEnter() { arn.setIntNum('/ft/cw/entered', 1);  while (true) {} }"
+                     "function jobLeave() {}";
+        else {
+            std::fprintf( stderr, "Unknown coopWatchdog case: %s\n", loopCase.constData());
+            return 2;
+        }
+
+        FtJobFactory  factory;
+        ArnScriptJobs  jobs;
+        jobs.setFactory( &factory);
+        ArnScriptJobControl*  ctrl = new ArnScriptJobControl( &jobs);
+        ctrl->setName("FtCoopWatchdog");
+        ctrl->setScript( script);
+        QStringList  errTexts;
+        QObject::connect( ctrl, &ArnScriptJobControl::errorText, &app,
+                          [&errTexts]( const QString& txt) { errTexts += txt; });
+        jobs.addJob( ctrl);
+
+        QElapsedTimer  timer;
+        timer.start();
+        jobs.start( ArnScriptJobs::Type::Cooperative);
+        while (!errTexts.join(" ").contains("timeout") && (timer.elapsed() < 3000))
+            ftRunEvents( 10);
+        int  ms = int( timer.elapsed());
+        ftRunEvents( 300);
+        ftOut("timeout", errTexts.join(" ").contains("timeout"));
+        ftOut("entered", ArnM::valueInt("/ft/cw/entered"));
+        ftOut("ms",      ms);
+        return 0;
     }
 
     std::fprintf( stderr, "Unknown mode: %s\n", mode.constData());
