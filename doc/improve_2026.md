@@ -509,7 +509,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203) – fixed
 - [x] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110) – fixed
 - [x] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421) – fixed
-- [ ] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120)
+- [x] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120) – fixed
 - [ ] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398)
 - [ ] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235)
 
@@ -642,6 +642,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L15 – Persist rm with raw path
 [src/ArnPersist.cpp:1118-1124](../src/ArnPersist.cpp#L1118): the file branch of `sapiRm()` calls `removeFilePersistItem( path)` with the path as received, while `_pathPersistMap` keys are `Arn::convertPath( relPath, EmptyOk)` (the folder branch converts). With a relative path (no leading `/`) the file is removed, but the item stays File type, and its next value change writes the file again.
 **Fix:** `removeFilePersistItem( Arn::convertPath( relPath, Arn::NameF::EmptyOk))`. **Verdict:** Confirmed.
+**Done:** the file branch of `sapiRm()` uses `Arn::convertPath( relPath, Arn::NameF::EmptyOk)`, the same key as `loadFile()` and the folder branch.
+**Tests:** ArnUtest2 `UtPersist::testPersistSapiRmRelPath`: a file persist value (with a second file keeping its folder) is removed by `pv_rm("ut/pstrm/v")` (relative path); a new value after `flush()` must not write the file again. On the old code the file comes back.
 
 #### L16 – Job priority 0
 [src/ArnScriptJobs.cpp:396-400](../src/ArnScriptJobs.cpp#L396): `curPrio -= 100 / startPrio` divides by zero for `addJob( cfg, 0)` (SIGFPE in cooperative mode after the first job switch). Negative priorities also give odd scheduling.

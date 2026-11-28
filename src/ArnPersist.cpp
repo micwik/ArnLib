@@ -1117,7 +1117,7 @@ void  ArnPersist::sapiRm( const QString& path)
     }
     else {
         isOk = d->_persistDir->remove( relPath);
-        removeFilePersistItem( path);
+        removeFilePersistItem( Arn::convertPath( relPath, Arn::NameF::EmptyOk));  // Same key as loadFile()
         if (isOk) {
             d->_persistDir->rmpath( Arn::parentPath( relPath));  // Remove empty paths if possible
         }

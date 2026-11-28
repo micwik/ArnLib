@@ -56,6 +56,7 @@ private slots:
     void  testPersistFileLoadSave();
     void  testPersistDb();
     void  testPersistSapiPathTraversal();
+    void  testPersistSapiRmRelPath();
     void  testPersistDbRestart();
     void  testPersistSapiInfoLs();
     void  testPersistSapiDb();
@@ -140,6 +141,40 @@ void  UtPersist::testPersistDb()
     QCOMPARE( path, QString("/ut/pstdb/v"));
     QVERIFY2( value.contains("dbval"), value.constData());
     ArnM::destroyLink("/ut/pstdb/");
+}
+
+
+//// L15: persist rm with a relative path also stops the file store, the file doesn't come back
+void  UtPersist::testPersistSapiRmRelPath()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    const QString  file = persistFile( tmp, "/ut/pstrm/v");
+    QVERIFY( writeFile( file, "file"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstrm/other"), "o"));  // Keeps the folder at rm
+
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+    QTest::qWait( 100);
+    ArnItem  v("/ut/pstrm/v");
+    QCOMPARE( v.toString(), QString("file"));  // Loaded from the persist file
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());  // Requester
+    QList<bool>  rmResults;
+    connect( &req, &ArnPersistSapi::rq_rmR, this, [&rmResults]( bool ok) { rmResults += ok; });
+    emit req.pv_rm("ut/pstrm/v");  // Relative path
+    QTRY_COMPARE_WITH_TIMEOUT( rmResults.size(), 1, 3000);
+    QVERIFY( rmResults.at(0));
+    QVERIFY( !QFile::exists( file));
+
+    v = "new";
+    QVERIFY( persist.flush());
+    QTest::qWait( 50);
+    QVERIFY( !QFile::exists( file));  // Not a file persist item any more
+    ArnM::destroyLink("/ut/pstrm/");
 }
 
 
