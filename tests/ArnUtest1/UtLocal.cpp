@@ -19,6 +19,7 @@
 #include <QElapsedTimer>
 #include <new>
 #include <cstring>
+#include <type_traits>
 
 using Arn::XStringMap;
 
@@ -45,6 +46,7 @@ private slots:
     void  testEnumTxtLoadBitSet_data();
     void  testEnumTxtLoadBitSet();
     void  testEnumTxtInitSubEnumMask();
+    void  testEnumTxtNoCopy();
     void  testExportImportUtf8();
     void  testExportDecode();
     void  testVariantImport();
@@ -166,6 +168,14 @@ void  UtLocal::testEnumTxtInitSubEnumMask()
     etxt->~EnumTxt();
     QCOMPARE( txt, QString("Read | Write"));
     QCOMPARE( val, 2);
+}
+
+
+//// L36: EnumTxt owns its text store and sub enums, it can't be copied (a copy deleted them twice)
+void  UtLocal::testEnumTxtNoCopy()
+{
+    QVERIFY( !std::is_copy_constructible<Arn::EnumTxt>::value);
+    QVERIFY( !std::is_copy_assignable<Arn::EnumTxt>::value);
 }
 
 

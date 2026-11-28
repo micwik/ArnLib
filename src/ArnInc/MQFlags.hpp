@@ -696,6 +696,8 @@ public:
     static uchar strToBitpos( const QByteArray& str, bool* isOk = arnNullptr);
 
 private:
+    Q_DISABLE_COPY( EnumTxt)  // Owns the text store and sub enums, a copy would delete them twice
+
     struct EnumTxtKey {
         uint  _enumVal;
         quint16  _nameSpace;

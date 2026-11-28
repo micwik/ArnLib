@@ -924,7 +924,7 @@ None of the items needs network input before login. Same constraint as above: fi
 #### Low
 - [x] **L34** `EnumTxt::loadBitSet()` always returns false, also for valid input – [src/MQFlags.cpp:680](../src/MQFlags.cpp#L680) – fixed
 - [x] **L35** `EnumTxt::_subEnumMask` is not initialized by the constructors – [src/MQFlags.cpp:63](../src/MQFlags.cpp#L63) – fixed
-- [ ] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212)
+- [x] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212) – fixed
 - [ ] **L37** `ArnDiscoverRemote::startUseNewServer()` inverted null check: a second call keeps the old server listening, the new one fails to start – [src/ArnDiscoverRemote.cpp:134](../src/ArnDiscoverRemote.cpp#L134)
 - [ ] **L38** Script job config: the QJSEngine workaround is under `#ifdef ARN_JSENGINE` (always defined), and values are not escaped (`"`, `\`, newline break the job) – [src/ArnScriptJob.cpp:155](../src/ArnScriptJob.cpp#L155)
 - [ ] **L39** Cooperative script jobs with prio above 100 get step 0: the job starves or runs as often as prio 1, depending on slot order – [src/ArnScriptJobs.cpp:425](../src/ArnScriptJobs.cpp#L425)
@@ -971,6 +971,7 @@ None of the items needs network input before login. Same constraint as above: fi
 #### L36 – EnumTxt implicit copy
 [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212), members [:722-728](../src/ArnInc/MQFlags.hpp#L722): `EnumTxt` has no copy constructor or `operator=`. A copy shares `_txtStore` and `_subEnumTab` (owned raw pointers, also sub enums with `_isLocalOwn`), and both destructors delete them: double delete. The copied `_enumTxtTab` also points into the other's text store. Same kind as H3.
 **Fix:** declare copy constructor and `operator=` private (works with Qt4), or make a deep copy. **Verdict:** Plausible (needs a copy, e.g. `EnumTxt b = a;` or a container).
+**Done:** `Q_DISABLE_COPY( EnumTxt)`, as H3 did for `ArnCoreItem`. Nothing copies an EnumTxt (the lib, ArnBrowser and ArnIo use it by reference or pointer); the tests ArnUtest1, 2 and 3 build without errors. Test `UtLocal::testEnumTxtNoCopy` (ArnUtest1): EnumTxt is neither copy constructible nor copy assignable; before the fix both were true.
 
 #### L37 – Inverted null check in startUseNewServer
 [src/ArnDiscoverRemote.cpp:134-137](../src/ArnDiscoverRemote.cpp#L134): `if (!d->_arnInternalServer) delete d->_arnInternalServer;` only deletes a null pointer. A second `startUseNewServer()` (e.g. restart with another port) keeps the old server (a child, still listening); the new server's `start(port)` fails on the same port, and the old one is kept until the parent is deleted.
