@@ -682,7 +682,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### Low
 - [x] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
-- [ ] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
+- [x] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
 - [ ] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
 - [ ] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
 - [ ] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
@@ -743,6 +743,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L19 – Unbounded login key rounds on security version 1
 [src/ArnSync.cpp:1258-1262](../src/ArnSync.cpp#L1258), [:1356-1357](../src/ArnSync.cpp#L1356): the client takes `rounds` from login seq 1 when present, and only range checks it (`isRoundsOk`) when `_useSecurityVer >= 2`. In seq 3 it calls `ensureLoginKeyV2()` whenever the reply has `passCh`, also on version 1. A fake server, or a MITM on a version 1 connection, sends `rounds=2000000000` plus `passCh`, and the client's main thread runs 2·10⁹ HMACs (minutes to hours, frozen).
 **Fix:** only take/use `rounds` when `_useSecurityVer >= 2`, or always bound it to `[_loginKeyRoundsMin, Arn::loginKeyRoundsMax]` before `ensureLoginKeyV2()`. With version 1 and `passCh`, return Attack before computing. **Verdict:** Confirmed (malicious server or MITM).
+**Done:** login seq 1 takes `rounds` only for security version 2, otherwise the default is used (a version 1 server never sends it), so a forged `passCh` costs only a default key.
 
 #### L20 – Item list size from the server
 [src/ArnClient.cpp:1238-1247](../src/ArnClient.cpp#L1238): `n = xsMap.maxEnumOf("item")` comes from the server's `Rls` reply. One entry `item2000000000=x` makes the client loop 2·10⁹ times, each with an O(size) `valueString()` lookup, building a huge list.

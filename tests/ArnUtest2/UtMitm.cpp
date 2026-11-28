@@ -324,6 +324,7 @@ private slots:
     void  testNoLoginNetsV1();
     void  testServerMinRefusesV1();
     void  testKeyRoundsV1Unaffected();
+    void  testMitmV1HugeRounds();
 
     //// Other security
     void  testOwnCertPlain();
@@ -633,6 +634,29 @@ void  UtMitm::testKeyRoundsV1Unaffected()
     QVERIFY( connected);
     QCOMPARE( client->securityVer(), 1);
     QCOMPARE( seq1Rounds, QList<QByteArray>() << "none");
+}
+
+
+//// L19: a forged rounds on a version 1 login is not used (no client freeze)
+void  UtMitm::testMitmV1HugeRounds()
+{
+    setupServer( false, Arn::EncryptPolicy::PreferNo);
+    proxy->mode = UtMitmProxy::Plain;
+    proxy->rewriteC2S = []( XStringMap& xm) { setInfoData( xm, "info", 1101, "securityVerMax", "1"); };
+    proxy->rewriteS2C = []( XStringMap& xm) {
+        setInfoData( xm, "Rinfo", 1101, "securityVerMax", "1");
+        if ((xm.value(0) == "login") && (xm.value("seq") == "1"))
+            xm.set("rounds", "2000000");  // Above max, slow (> 5 s) but finite on a client using it
+        if ((xm.value(0) == "login") && (xm.value("seq") == "3"))
+            xm.set("passCh", "x");  // Makes the client compute the version 2 key
+    };
+    QElapsedTimer  timer;
+    timer.start();
+    setupClient( Arn::EncryptPolicy::PreferNo, mtPw, true);
+    waitDone();
+    QVERIFY2( timer.elapsed() < 5000, qPrintable( QString::number( timer.elapsed())));
+    QVERIFY( !connected);
+    QVERIFY( !loginResults.contains( LR::Ok));
 }
 
 

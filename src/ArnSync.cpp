@@ -1255,8 +1255,9 @@ uint  ArnSync::doCommandLogin()
 
         //// Client side
         _loginSalt2 = _commandMap.value("salt2").toUInt();
-        _loginKeyRounds = _commandMap.indexOf("rounds") >= 0  // Missing when not security version 2
-                        ? _commandMap.value("rounds").toInt() : Arn::loginKeyRoundsDefault;
+        _loginKeyRounds = ((_useSecurityVer >= 2) && (_commandMap.indexOf("rounds") >= 0))
+                        ? _commandMap.value("rounds").toInt()
+                        : Arn::loginKeyRoundsDefault;  // Not used by security version 1, ignore any given
         bool  isRemoteDemandLogin = _commandMap.value("demand").toUInt() != 0;
         bool  isRoundsOk = (_useSecurityVer < 2)
                         || ((_loginKeyRounds >= _loginKeyRoundsMin) && (_loginKeyRounds <= Arn::loginKeyRoundsMax));
