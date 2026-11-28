@@ -107,6 +107,7 @@ private slots:
     void  testMonitorNet();
     void  testMonitorNoAccess();
     void  testRealOverNetToInt();
+    void  testClientDeleteNoSignals();
     void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
@@ -581,6 +582,22 @@ void  UtNet2::testRealOverNetToInt()
     QTRY_COMPARE_WITH_TIMEOUT( cli2.toString(), QString("-2.5"), 3000);
     QCOMPARE( cli2.toInt(), -2);
     QCOMPARE( cli2.toBool(), true);
+}
+
+
+//// L28: deleting a connected client emits no status signals from its destructor
+void  UtNet2::testClientDeleteNoSignals()
+{
+    setupConnected("/ut/net2/cdel/");
+    int  nTcpDis = 0;
+    connect( client, &ArnClient::tcpDisConnected, this, [&nTcpDis]() { ++nTcpDis; });
+
+    int  nStat = stats.size();
+    delete client;
+    client = nullptr;
+    QCOMPARE( stats.size(), nStat);  // No connectionStatusChanged from the destructor
+    QCOMPARE( nTcpDis, 0);
+    QTest::qWait( 100);  // Server side sees the close
 }
 
 

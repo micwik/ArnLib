@@ -691,7 +691,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
 - [x] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
 - [x] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
-- [ ] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
+- [x] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
 - [ ] **L29** `ArnZeroConfRegister`: a registration error reported by the callback leaves the service ref and notifier allocated – [src/ArnZeroConf.cpp:521](../src/ArnZeroConf.cpp#L521)
 
 #### Nits
@@ -791,6 +791,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L28 – Signals from a destroyed ArnClient
 [src/ArnClient.cpp:269-284](../src/ArnClient.cpp#L269), [:147-153](../src/ArnClient.cpp#L147), [:975-992](../src/ArnClient.cpp#L975): `~ArnClient` runs `delete d_ptr`, and `~ArnClientPrivate` deletes a connected socket first. The socket emits `disconnected()`, so `doTcpDisconnected()` runs and emits `connectionStatusChanged( Disconnected)` and `tcpDisConnected()` to the application from inside the destructor. A slot that uses the client (e.g. `isEncrypted()`, `connectStatus()`) touches the socket and private data while they are being deleted. `reConnectArn()` is already blocked by `_isClosed` (L9).
 **Fix:** in `~ArnClient`, `disconnect( d->_socket, 0, this, 0)` (or `blockSignals(true)`) before `delete d_ptr`, or `abort()` the socket while the object is still intact. **Verdict:** Plausible (app slot on the status signals while deleting a connected client).
+**Done:** `~ArnClient` disconnects the socket and the ArnSync from itself before `delete d_ptr` (not `blockSignals()`, that would also block `destroyed()`).
 
 #### L29 – ZeroConf register error after start
 [src/ArnZeroConf.cpp:504-525](../src/ArnZeroConf.cpp#L504), [:418-421](../src/ArnZeroConf.cpp#L418), [:487-501](../src/ArnZeroConf.cpp#L487): after a successful `DNSServiceRegister()` the state is Registering with `_sdRef` and `_notifier`. If the callback then reports an error (e.g. name conflict with `noAutoRename`), it only sets the state to None. `releaseService()` and the destructor skip the release for state None, so the service ref and the socket notifier leak. A new `registerService()` overwrites `_sdRef` and creates a second notifier.

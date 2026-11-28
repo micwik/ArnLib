@@ -280,6 +280,9 @@ ArnClient::~ArnClient()
     d->_mountPoints.clear();
 
     d->_isClosed = true;  // Deleting the socket signals disconnect, no reconnect then
+    //// No internal slots (and so no signals to the application) while the private parts are deleted
+    disconnect( d->_socket,     arnNullptr, this, arnNullptr);
+    disconnect( d->_arnNetSync, arnNullptr, this, arnNullptr);
     delete d_ptr;
 }
 
