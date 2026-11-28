@@ -108,6 +108,7 @@ private slots:
     void  testMonitorNoAccess();
     void  testRealOverNetToInt();
     void  testClientDeleteNoSignals();
+    void  testServerStartTwice();
     void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
@@ -598,6 +599,30 @@ void  UtNet2::testClientDeleteNoSignals()
     QCOMPARE( stats.size(), nStat);  // No connectionStatusChanged from the destructor
     QCOMPARE( nTcpDis, 0);
     QTest::qWait( 100);  // Server side sees the close
+}
+
+
+//// N3: a second start is refused, the server keeps working
+void  UtNet2::testServerStartTwice()
+{
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    int  port = server->port();
+    QVERIFY( port > 0);
+
+    int  nAlreadyOpen = 0;
+    QMetaObject::Connection  con = connect( &ArnM::instance(), &ArnM::errorLogSig, this,
+                                            [&nAlreadyOpen]( const QString&, uint code, void*) {
+        if (code == uint( ArnError::AlreadyOpen))  ++nAlreadyOpen;
+    });
+    server->start( 0, QHostAddress::LocalHost);  // Again
+    disconnect( con);
+    QCOMPARE( nAlreadyOpen, 1);
+    QCOMPARE( server->port(), port);
+
+    newClient();
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
 }
 
 

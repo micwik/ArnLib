@@ -139,6 +139,8 @@ public:
     /*! \param[in] port is the server port,
      *                  -1 gives Arn::defaultTcpPort, 0 gives [dynamic port](\ref gen_dynamicPort)
      *  \param[in] listenAddr is the interface address to listen for connections (default any)
+     *  \note Only one start per ArnServer object, a start when already started is refused (error logged).
+     *        A failed start (e.g. port in use) can be retried.
      */
     void  start( int port = -1, QHostAddress listenAddr = QHostAddress::Any);
 

@@ -697,7 +697,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### Nits
 - [x] **N1** `XStringMap` copy constructor and `operator=` don't copy the options – [src/ArnXStringMap.cpp:60](../src/ArnXStringMap.cpp#L60)
 - [x] **N2** `$heartbeat off` is also handled as a received heartbeat (missing `else`) – [src/ArnRpc.cpp:1241](../src/ArnRpc.cpp#L1241)
-- [ ] **N3** `ArnServer::start()` called again connects `newConnection()` once more – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296)
+- [x] **N3** `ArnServer::start()` called again connects `newConnection()` once more – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296)
 - [ ] **N4** `ArnPipe( ArnPipePrivate&, ...)` constructor doesn't call `init()`, so no pipe mode – [src/ArnPipe.cpp:73](../src/ArnPipe.cpp#L73)
 - [ ] **N5** With `Arn::debugRPC`, `pipeInput()` and `destroyPipe()` dereference a possibly null `_pipe` – [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677)
 
@@ -801,7 +801,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### Nits
 - **N1** [src/ArnXStringMap.cpp:60-94](../src/ArnXStringMap.cpp#L60): the copy constructor and `operator=` copy keys, values and size, but not `_options` (Frame, NullTilde, RepeatLen, AnyKey). A copy then encodes with default options. Copy `_options` too. (Also `_hasBinCode` is uninitialized in a copy, but it is set before use.) **Done:** both copy `_options` and `_hasBinCode`.
 - **N2** [src/ArnRpc.cpp:1237-1255](../src/ArnRpc.cpp#L1237): `if (time == "off") {...}` is followed by `if (time == "off1")` instead of `else if`, so `off` ends in the final `else` and emits `heartBeatReceived()` (and may set heartbeat ok). **Done:** `else if`.
-- **N3** [src/ArnServer.cpp:293-297](../src/ArnServer.cpp#L293): each successful `start()` connects `newConnection()` again. After a stop/start, each connection runs `tcpConnection()` twice and the second logs "Server socket is null". Use `Qt::UniqueConnection` or connect in the constructor.
+- **N3** [src/ArnServer.cpp:293-297](../src/ArnServer.cpp#L293): each successful `start()` connects `newConnection()` again. After a stop/start, each connection runs `tcpConnection()` twice and the second logs "Server socket is null". Use `Qt::UniqueConnection` or connect in the constructor. **Done:** there is no stop, and a second `start()` failed in `listen()` with a misleading "Failed start" log. Now `start()` when already started logs `AlreadyOpen` and returns, so `newConnection()` is connected once; documented (one start per server, a failed start can be retried).
 - **N4** [src/ArnPipe.cpp:73-76](../src/ArnPipe.cpp#L73): the protected `ArnPipe( ArnPipePrivate&, QObject*)` constructor doesn't call `init()`, so a derived pipe is not in pipe mode. No user today.
 - **N5** [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677), [:1429](../src/ArnRpc.cpp#L1429): the `Arn::debugRPC` lines use `d->_pipe->path()`. `pipeInput()` is a queued slot and can run after the pipe is gone (null `_pipe`). Debug builds only.
 

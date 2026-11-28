@@ -278,6 +278,12 @@ void  ArnServer::start( int port, QHostAddress listenAddr)
 {
     Q_D(ArnServer);
 
+    if (d->_tcpServerActive) {  // Only one start, there is no stop/restart
+        ArnM::errorLog( QString(tr("Arn Server already started, port=")) + QString::number( this->port()),
+                        ArnError::AlreadyOpen);
+        return;
+    }
+
     if (port < 0) {
         switch (d->_serverType) {
         case Type::NetSync:
