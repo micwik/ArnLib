@@ -39,8 +39,11 @@ ArnLibCompile {
     else:unix: LIBS += -ldns_sd
 }
 
+DEFINES += ARNUTEST3  # Also the UT3 parts of the common test files (UtestPeek)
+
 SOURCES += ArnUtest3.cpp \
-    UtDiscover.cpp
+    UtDiscover.cpp \
+    ../common/UtestPeek.cpp
 
 HEADERS += \
     ../common/UtestCommon.hpp

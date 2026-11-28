@@ -12,6 +12,9 @@
 #include "ArnLink.hpp"
 #include "ArnSync.hpp"
 #include "private/ArnClient_p.hpp"
+#ifdef ARNUTEST3
+#  include <ArnInc/ArnZeroConf.hpp>
+#endif
 #undef private
 #undef protected
 #include "UtestCommon.hpp"
@@ -76,5 +79,15 @@ void  clientQueueNumNearMax( ArnClient* client)
     sync->_queueNumCount = v;
     sync->_queueNumDone  = v;  // Nothing pending, last sent = current
 }
+
+
+#ifdef ARNUTEST3
+//// A browse add or remove as from the dns_sd callback (e.g. per interface)
+void  zeroConfBrowseUpdate( ArnZeroConfBrowser* browser, bool isAdded, const QString& name,
+                            const QString& domain)
+{
+    browser->serviceUpdate( isAdded, name, domain);
+}
+#endif
 
 }  // UtPeek::

@@ -972,6 +972,7 @@ void ArnZeroConfBrowser::browse( bool enable)
     if (state() != ArnZeroConf::State::None)  return;  // Already browsing
 
     _activeServiceNames.clear();
+    _serviceAddCount.clear();
 
     QByteArray  serviceTypes = fullServiceType().toUtf8();
     if (!_serviceSubTypes.isEmpty()) {
@@ -1026,24 +1027,39 @@ void DNSSD_API  ArnZeroConfIntern::browseServiceCallback(
     ArnZeroConfBrowser* self = reinterpret_cast<ArnZeroConfBrowser*>(context);
     if (errCode == kDNSServiceErr_NoError) {
         bool  isAdded = (flags & kDNSServiceFlagsAdd) != 0;
-        QString  servName  = QString::fromUtf8( serviceName);
-        QString  repDomain = QString::fromUtf8( replyDomain);
-        if (isAdded != self->_activeServiceNames.contains( servName)) {  // Not multiple add or remove, ok
-            int  id = 0;
-            if (isAdded) {
-                id = ArnZeroConfBrowser::getNextId();
-                self->_activeServiceNames.insert( servName, id);
-                emit self->serviceAdded( id, servName, repDomain);
-            }
-            else {
-                id = self->_activeServiceNames.value( servName);
-                self->_activeServiceNames.remove( servName);
-                emit self->serviceRemoved( id, servName, repDomain);
-            }
-            emit self->serviceChanged( id, isAdded, servName, repDomain);
-        }
+        self->serviceUpdate( isAdded, QString::fromUtf8( serviceName), QString::fromUtf8( replyDomain));
     }
     else {
         emit self->browseError( errCode);
     }
+}
+
+
+//// A service is reported once per interface (and protocol), it's removed when all its adds are removed
+void  ArnZeroConfBrowser::serviceUpdate( bool isAdded, const QString& servName, const QString& domain)
+{
+    int  id = 0;
+    if (isAdded) {
+        int  count = _serviceAddCount.value( servName, 0) + 1;
+        _serviceAddCount.insert( servName, count);
+        if (count > 1)  return;  // Already active, e.g. on another interface
+
+        id = ArnZeroConfBrowser::getNextId();
+        _activeServiceNames.insert( servName, id);
+        emit serviceAdded( id, servName, domain);
+    }
+    else {
+        if (!_activeServiceNames.contains( servName))  return;  // Not active, ignore
+
+        int  count = _serviceAddCount.value( servName, 1) - 1;
+        if (count > 0) {  // Still active, e.g. on another interface
+            _serviceAddCount.insert( servName, count);
+            return;
+        }
+        _serviceAddCount.remove( servName);
+        id = _activeServiceNames.value( servName);
+        _activeServiceNames.remove( servName);
+        emit serviceRemoved( id, servName, domain);
+    }
+    emit serviceChanged( id, isAdded, servName, domain);
 }

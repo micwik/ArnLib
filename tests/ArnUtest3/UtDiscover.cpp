@@ -56,6 +56,7 @@ class UtDiscover : public QObject
 private slots:
     void  testZeroConfTxt();
     void  testZeroConfRegisterBrowseResolve();
+    void  testZeroConfBrowseMultiIface();
     void  testDiscoverAdvertiseBrowse();
     void  testDiscoverConnectorDirectHost();
 };
@@ -180,6 +181,34 @@ void  UtDiscover::testZeroConfRegisterBrowseResolve()
         if (!removed)  QTest::qWait( 100);
     }
     QVERIFY( removed);
+}
+
+
+//// L26: a service seen on 2 interfaces is removed only when gone from both
+void  UtDiscover::testZeroConfBrowseMultiIface()
+{
+    ArnZeroConfBrowser  browser;  // Not browsing, updates as from the dns_sd callback
+    QSignalSpy  spyAdd( &browser, SIGNAL(serviceAdded(int,QString,QString)));
+    QSignalSpy  spyRem( &browser, SIGNAL(serviceRemoved(int,QString,QString)));
+    const QString  name = "UtMultiIface";
+
+    UtPeek::zeroConfBrowseUpdate( &browser, true, name, "local.");  // Interface 1
+    UtPeek::zeroConfBrowseUpdate( &browser, true, name, "local.");  // Interface 2
+    QCOMPARE( spyAdd.count(), 1);
+    QVERIFY( browser.activeServiceNames().contains( name));
+    int  id = spyAdd.at(0).at(0).toInt();
+
+    UtPeek::zeroConfBrowseUpdate( &browser, false, name, "local.");  // Gone from interface 1
+    QCOMPARE( spyRem.count(), 0);
+    QVERIFY( browser.activeServiceNames().contains( name));
+
+    UtPeek::zeroConfBrowseUpdate( &browser, false, name, "local.");  // Gone from interface 2
+    QCOMPARE( spyRem.count(), 1);
+    QCOMPARE( spyRem.at(0).at(0).toInt(), id);
+    QVERIFY( !browser.activeServiceNames().contains( name));
+
+    UtPeek::zeroConfBrowseUpdate( &browser, false, name, "local.");  // Extra remove, ignored
+    QCOMPARE( spyRem.count(), 1);
 }
 
 

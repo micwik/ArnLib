@@ -1057,8 +1057,10 @@ signals:
 
 private:
     void  init();
+    void  serviceUpdate( bool isAdded, const QString& servName, const QString& domain);
 
     QMap<QString,int>  _activeServiceNames;
+    QMap<QString,int>  _serviceAddCount;  // Outstanding adds per service name (interfaces, protocols)
 };
 
 #endif // ARNZEROCONF_HPP
