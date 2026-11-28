@@ -925,6 +925,21 @@ void  ArnBasicItem::setValue( const ArnBasicItem& other, int ignoreSame)
 }
 
 
+//// True when int value equals the link value, compared without a lossy conversion
+static bool  isSameIntValue( ArnLink* link, int value)
+{
+    bool  isOk = true;
+    switch (link->type()) {
+    case Arn::DataType::Int:
+        return value == link->toInt();
+    case Arn::DataType::Real:
+        return (ARNREAL( value) == link->toReal( &isOk)) && isOk;
+    default:  // String, ByteArray, Variant, Null: same text as the int would give
+        return (QString::number( value) == link->toString( &isOk)) && isOk;
+    }
+}
+
+
 void  ArnBasicItem::setValue( int value, int ignoreSame)
 {
     Q_D(ArnBasicItem);
@@ -933,8 +948,7 @@ void  ArnBasicItem::setValue( int value, int ignoreSame)
     if (_link) {
         if (isIgnoreSame) {
             ArnLink*  holderLink = _link->holderLink( d->_useUncrossed);
-            bool  isOk;
-            if ((value == holderLink->toInt( &isOk)) && isOk) {
+            if (isSameIntValue( holderLink, value)) {
                 holderLink->setIgnoredValue();
                 return;
             }
@@ -983,8 +997,10 @@ void  ArnBasicItem::setValue( bool value, int ignoreSame)
     if (_link) {
         if (isIgnoreSame) {
             ArnLink*  holderLink = _link->holderLink( d->_useUncrossed);
-            bool  isOk;
-            if ((value == (holderLink->toInt( &isOk) != 0)) && isOk) {
+            bool  isSame = (holderLink->type() == Arn::DataType::Int)
+                           ? (value == (holderLink->toInt() != 0))  // Any non zero int is true
+                           : isSameIntValue( holderLink, value ? 1 : 0);
+            if (isSame) {
                 holderLink->setIgnoredValue();
                 return;
             }
@@ -1127,7 +1143,8 @@ void  ArnBasicItem::setBits( int mask, int value, int ignoreSame)
             ArnLink*  holderLink = _link->holderLink( d->_useUncrossed);
             bool  isOk;
             int  oldValue = holderLink->toInt( &isOk);
-            if ((((oldValue & ~mask) | (value & mask)) == oldValue) && isOk) {
+            int  newValue = (oldValue & ~mask) | (value & mask);
+            if (isOk && isSameIntValue( holderLink, newValue)) {
                 holderLink->setIgnoredValue();
                 return;
             }
