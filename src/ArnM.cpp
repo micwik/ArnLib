@@ -738,6 +738,7 @@ ArnLink*  ArnM::addTwin( const QString& path, ArnLink* link,
                          Arn::ObjectSyncMode syncMode, Arn::LinkFlags flags)
 {
     if (!link)  return arnNullptr;
+    if (link->isFolder())  return arnNullptr;  // A folder has no twin
 
     if (isMainThread()) {
         ArnLink*  retLink = addTwinMain( path, link, syncMode, flags);
@@ -763,6 +764,7 @@ ArnLink*  ArnM::addTwinMain( const QString& path, ArnLink* link,
     if (!link) {
         return arnNullptr;
     }
+    if (link->isFolder())  return arnNullptr;  // A folder has no twin
 
     if (!link->twinLink()) {  // This link has no twin, create one
         QString  twinName = link->twinName();

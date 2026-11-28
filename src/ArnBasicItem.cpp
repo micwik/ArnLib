@@ -329,6 +329,7 @@ ArnBasicItem&  ArnBasicItem::setBiDirMode()
 
     d->_mode |= Arn::ObjectMode::BiDir;
     if (!_link)  return *this;
+    if (_link->isFolder())  return *this;  // Bidirectional mode needs a twin, not for a folder
 
     if (_link->isBiDirMode())  return *this;  // Already is bidirectional mode
 
@@ -357,6 +358,7 @@ ArnBasicItem&  ArnBasicItem::setPipeMode()
     d->_mode |=  Arn::ObjectMode::Pipe | Arn::ObjectMode::BiDir;
     d->_ignoreSameValue = false;
     if (!_link)  return *this;
+    if (_link->isFolder())  return *this;  // Pipe mode needs a twin, not for a folder
 
     if (_link->isPipeMode())  return *this;  // Already is pipe mode
 

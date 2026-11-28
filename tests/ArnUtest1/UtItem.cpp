@@ -83,6 +83,7 @@ private slots:
     void  testItemVariantSignalInit();
     void  testPipeAddRealPrecision();
     void  testTextRealToInt();
+    void  testFolderNoTwinMode();
 };
 
 
@@ -923,6 +924,31 @@ void  UtItem::testTextRealToInt()
     QCOMPARE( spyInt.last().at(0).toInt(), 3);
     QCOMPARE( spyBool.last().at(0).toBool(), true);
 }
+
+//// L33: pipe and bidir mode need a twin, a folder gets neither (no twin leaf "a!")
+void  UtItem::testFolderNoTwinMode()
+{
+    const QString  base = "/ut/item/fmode/";
+    ArnItem  f;
+    QVERIFY( f.openFolder( base + "a/"));
+    f.setPipeMode();
+    f.setBiDirMode();
+    f.addMode( Arn::ObjectMode::Pipe);
+    QVERIFY( !ArnM::exist( base + "a!"));
+    QVERIFY( !f.isPipeMode());
+    QVERIFY( !f.isBiDirMode());
+
+    ArnItem  leaf( base + "leaf");  // A leaf still gets its twin
+    leaf.setPipeMode();
+    QVERIFY( ArnM::exist( base + "leaf!"));
+    QVERIFY( leaf.isPipeMode());
+
+    QStringList  items = ArnM::items( base);
+    items.sort();
+    QCOMPARE( items, QStringList() << "a/" << "leaf" << "leaf!");
+    ArnM::destroyLink( base);
+}
+
 
 QObject*  newUtItem()  { return new UtItem; }
 
