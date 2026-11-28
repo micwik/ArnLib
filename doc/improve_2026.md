@@ -690,7 +690,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
 - [x] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
 - [x] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
-- [ ] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
+- [x] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
 - [ ] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
 - [ ] **L29** `ArnZeroConfRegister`: a registration error reported by the callback leaves the service ref and notifier allocated – [src/ArnZeroConf.cpp:521](../src/ArnZeroConf.cpp#L521)
 
@@ -786,6 +786,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L27 – Persist touch overwrites the live value
 [src/ArnPersist.cpp:1130-1156](../src/ArnPersist.cpp#L1130), [`loadFile()` :989-990](../src/ArnPersist.cpp#L989): `sapiTouch()` creates an empty file if missing, then `loadFile()` sets the item to the file content with `SameValue::Accept`. For an object that already has a value but no file (e.g. a DB-persisted or plain value), the value becomes empty, and the empty value is what gets saved.
 **Fix (if touch means "make file persistent"):** when the file was just created, write the current value (`item->toByteArray()`) to it instead of loading the empty content. Document `pv_touch`. **Verdict:** Plausible (intent not documented).
+**Done:** intent from the only caller, ArnBrowser "Persist select = File" (it even re-imports the value 300 ms later as a workaround): make the object file persistent and keep its value. A new file now gets the current value before it's loaded; an existing file is loaded as before. `pv_touch` documented.
 
 #### L28 – Signals from a destroyed ArnClient
 [src/ArnClient.cpp:269-284](../src/ArnClient.cpp#L269), [:147-153](../src/ArnClient.cpp#L147), [:975-992](../src/ArnClient.cpp#L975): `~ArnClient` runs `delete d_ptr`, and `~ArnClientPrivate` deletes a connected socket first. The socket emits `disconnected()`, so `doTcpDisconnected()` runs and emits `connectionStatusChanged( Disconnected)` and `tcpDisConnected()` to the application from inside the destructor. A slot that uses the client (e.g. `isEncrypted()`, `connectStatus()`) touches the socket and private data while they are being deleted. `reConnectArn()` is already blocked by `_isClosed` (L9).

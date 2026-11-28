@@ -66,6 +66,7 @@ MQ_PUBLIC_ACCESS
     void  pv_ls( QString path = QString());
     void  pv_load();
     void  pv_rm( QString path);
+    //! Make _path_ file persistent, a new file gets the current value, an existing file is loaded
     void  pv_touch( QString path);
     void  pv_dbMandatory( QString path, bool isMandatory);
     void  pv_dbMandatoryLs( QString path);

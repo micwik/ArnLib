@@ -1145,9 +1145,15 @@ void  ArnPersist::sapiTouch( const QString& path)
     // Make any needed directories
     isOk &= d->_persistDir->mkpath( QFileInfo( filePath).dir().path());
 
-    //// Touch the file
+    //// Touch the file, a new file gets the current value (keep it, only make it file persistent)
+    bool  isNewFile = !QFile::exists( filePath);
+    QString  arnPath = Arn::convertPath( relPath, Arn::NameF::EmptyOk);
     QFile  file( filePath);
     isOk &= file.open( QIODevice::ReadWrite);
+    if (isOk && isNewFile && ArnM::exist( arnPath) && !ArnM::isFolder( arnPath)) {
+        QByteArray  data = ArnM::valueByteArray( arnPath);
+        isOk &= file.write( data) == data.size();
+    }
     file.close();
     if (isOk)
         loadFile( relPath);

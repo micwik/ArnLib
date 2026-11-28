@@ -56,6 +56,7 @@ private slots:
     void  testPersistFileLoadSave();
     void  testPersistDb();
     void  testPersistSapiPathTraversal();
+    void  testPersistSapiTouchKeepsValue();
     void  testPersistSapiRmRelPath();
     void  testPersistDbRestart();
     void  testPersistSapiInfoLs();
@@ -211,6 +212,43 @@ void  UtPersist::testPersistSapiPathTraversal()
     QCOMPARE( readFile( outside), QByteArray("keep"));
     QVERIFY( !QFile::exists( tmp.path() + "/outside2.txt"));
     QVERIFY( QFile::exists( filesDir + "/" + Arn::convertPath("/ut/pstsapi/inside", Arn::NameF::Relative)));
+    ArnM::destroyLink("/ut/pstsapi/");
+}
+
+
+//// L27: touch makes a value file persistent and keeps it, an existing file is loaded
+void  UtPersist::testPersistSapiTouchKeepsValue()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    QDir().mkpath( tmp.path() + "/files");
+    ArnM::setValue("/ut/pstsapi/touch/v", QString("keep"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstsapi/touch/f"), "from file"));
+
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+    ArnM::setValue("/ut/pstsapi/touch/f", QString("live"));  // Not from the file yet (no touch)
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());  // Requester
+    QList<bool>  touchResults;
+    connect( &req, &ArnPersistSapi::rq_touchR, this, [&touchResults]( bool ok) { touchResults += ok; });
+
+    emit req.pv_touch("/ut/pstsapi/touch/v");  // Value, no file
+    emit req.pv_touch("/ut/pstsapi/touch/f");  // Existing file
+    emit req.pv_touch("/ut/pstsapi/touch/n");  // No object, no file
+    QTRY_COMPARE_WITH_TIMEOUT( touchResults.size(), 3, 3000);
+    QCOMPARE( touchResults, QList<bool>() << true << true << true);
+    QTest::qWait( 100);
+
+    QCOMPARE( ArnM::valueString("/ut/pstsapi/touch/v"), QString("keep"));
+    QCOMPARE( readFile( persistFile( tmp, "/ut/pstsapi/touch/v")), QByteArray("keep"));
+    QCOMPARE( ArnM::valueString("/ut/pstsapi/touch/f"), QString("from file"));
+    QVERIFY( ArnM::exist("/ut/pstsapi/touch/n"));
+    QCOMPARE( ArnM::valueString("/ut/pstsapi/touch/n"), QString());
+    QCOMPARE( readFile( persistFile( tmp, "/ut/pstsapi/touch/n")), QByteArray());
     ArnM::destroyLink("/ut/pstsapi/");
 }
 
