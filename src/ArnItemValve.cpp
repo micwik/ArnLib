@@ -31,6 +31,7 @@
 
 #include "ArnInc/ArnItemValve.hpp"
 #include "private/ArnItemValve_p.hpp"
+#include "ArnInc/Arn.hpp"
 
 
 ArnItemValvePrivate::ArnItemValvePrivate()
@@ -116,7 +117,7 @@ void  ArnItemValve::itemUpdated( const ArnLinkHandle& handleData, const QByteArr
     ArnItemB::itemUpdated( handleData, value);
 
     if (value)
-        d->_switchValue = (value->toInt() != 0);
+        d->_switchValue = (Arn::textToInt( *value) != 0);  // Also real text, as the non-threaded toBool()
     else
         d->_switchValue = ArnItemB::toBool();
 

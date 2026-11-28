@@ -52,6 +52,7 @@ private slots:
     void  testThreadProxyStress();
     void  testArnPipeSeq();
     void  testArnItemValve();
+    void  testArnItemValveThreaded();
     void  testArnDependLocal();
     void  testArnDependNone();
     void  testArnDependStateId();
@@ -476,6 +477,30 @@ void  UtLocal::testArnItemValve()
     other = "c";
     QTRY_COMPARE_WITH_TIMEOUT( got.size(), 2, 2000);
     QCOMPARE( got.last(), QString("c"));
+}
+
+
+//// N8: a threaded valve (changed(int) gives the switch) gets the value text with the change, real text switches as on the non-threaded path
+void  UtLocal::testArnItemValveThreaded()
+{
+    const QString  path = "/ut/local/valveThr/pipe";
+    ArnItem  p( path);
+    p.setPipeMode();
+    UtPeek::linkSetThreaded( &p);
+    ArnItemValve  valve;
+    QVERIFY( valve.open( path + "!"));  // Provider side gets the plain side writes
+    UtPeek::linkSetThreaded( &valve);
+    QSignalSpy  spy( &valve, SIGNAL(changed(int)));
+
+    p = QString("2.5");
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 2000);
+    QCOMPARE( spy.last().at(0).toBool(), true);
+    p = QString("0.4");
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 2, 2000);
+    QCOMPARE( spy.last().at(0).toBool(), false);
+    p = QString("3");
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 3, 2000);
+    QCOMPARE( spy.last().at(0).toBool(), true);
 }
 
 
