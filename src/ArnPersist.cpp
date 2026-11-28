@@ -364,7 +364,34 @@ void  ArnPersist::removeFilePersistItem( const QString& path)
     if (item->storeType() != st.File)  return;  // Not persist file
 
     item->setStoreType( st.DataBase);
-    setupMandatory( path, item->isMandatory());
+    d->_pathPersistMap.remove( path);  // Map only needed for mandatory & file
+
+    if (!item->isMandatory() && !item->getMode().is( Arn::ObjectMode::Save)) {  // Not persistent any more
+        d->_itemPersistMap.remove( linkId);
+        delete item;
+        return;
+    }
+
+    //// Still persistent (e.g. Save mode set before the file was removed), now in the database
+    storeDbValue( item);
+    if (item->isMandatory())
+        setupMandatory( path, true);  // Path map and Save mode
+}
+
+
+//// Store the current value of the item in the database (new or existing row) and use that row
+bool  ArnPersist::storeDbValue( ArnItemPersist* item)
+{
+    QString  path = item->path();
+    QByteArray  data = item->arnExport();
+    int  storeId = 0;
+    bool  isOk = getDbId( path, storeId) ? updateDbValue( storeId, data)  // Live value, not an old stored one
+                                         : (insertDbValue( path, data) && getDbId( path, storeId));
+    if (isOk)
+        item->setStoreId( storeId);
+    else
+        ArnM::errorLog( QString(tr("Persist can't store in database: path=")) + path, ArnError::Undef);
+    return isOk;
 }
 
 

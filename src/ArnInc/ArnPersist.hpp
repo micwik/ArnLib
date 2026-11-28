@@ -287,6 +287,7 @@ private:
     ArnItemPersist*  getPersistItem( const QString& path);
     ArnItemPersist*  setupMandatory( const QString& path, bool isMandatory);
     void  removeFilePersistItem( const QString& path);
+    bool  storeDbValue( ArnItemPersist* item);
     void  getFileList( QStringList& flist, const QDir& dir, const QDir* baseDir = arnNullptr);
     void  loadFile( const QString& relPath);
     void  doLoadMandatory();

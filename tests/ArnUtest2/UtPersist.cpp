@@ -61,6 +61,7 @@ private slots:
     void  testPersistDbRestart();
     void  testPersistSapiInfoLs();
     void  testPersistSapiDb();
+    void  testPersistSapiFileToDb();
 };
 
 
@@ -368,6 +369,50 @@ void  UtPersist::testPersistSapiDb()
     QCOMPARE( dbLsR.at(1), QStringList() << "/ut/pstsdb/a");
     QCOMPARE( dbLsR.at(2), QStringList() << "/ut/pstsdb/sub/b");
     ArnM::destroyLink("/ut/pstsdb/");
+}
+
+
+//// L32: file persist to DB (as ArnBrowser: Save mode, then rm of the file) keeps the value persisted in the DB
+void  UtPersist::testPersistSapiFileToDb()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    const QString  path = "/ut/pstfd/v";
+    const QString  file = persistFile( tmp, path);
+    QVERIFY( writeFile( file, "file"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstfd/other"), "o"));  // Keeps the folder at rm
+
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+    QTest::qWait( 100);
+    ArnItem  v( path);
+    QCOMPARE( v.toString(), QString("file"));  // Loaded from the persist file
+
+    UtErrCatch  err;
+    ArnPersistSapi  req;
+    QVERIFY( req.open());  // Requester
+    QList<bool>  rmResults;
+    connect( &req, &ArnPersistSapi::rq_rmR, this, [&rmResults]( bool ok) { rmResults += ok; });
+    v.setSaveMode();
+    emit req.pv_rm( path);
+    QTRY_COMPARE_WITH_TIMEOUT( rmResults.size(), 1, 3000);
+    QVERIFY( rmResults.at(0));
+    QVERIFY( !QFile::exists( file));
+
+    v = "db";
+    QVERIFY( persist.flush());
+    QTest::qWait( 50);
+    QVERIFY( !err.contains("storeId"));
+    int  storeId = -1;
+    QVERIFY( persist.getDbId( path, storeId));
+    QString  dbPath;
+    QByteArray  value;
+    QVERIFY( persist.getDbValue( storeId, dbPath, value));
+    QVERIFY2( value.contains("db"), value.constData());
+    QVERIFY( !QFile::exists( file));  // Not a file persist item any more
+    ArnM::destroyLink("/ut/pstfd/");
 }
 
 
