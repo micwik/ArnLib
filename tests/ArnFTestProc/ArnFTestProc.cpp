@@ -4,6 +4,7 @@
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
 
 #include <ArnInc/ArnM.hpp>
+#include <ArnInc/ArnItem.hpp>
 #include <ArnInc/ArnError.hpp>
 #include <ArnInc/ArnLib.hpp>
 #include <ArnInc/ArnScriptJob.hpp>
@@ -170,6 +171,27 @@ int  main( int argc, char* argv[])
                                  && ArnM::exist("/Local/Sys/Metric/ObjectLeaves/value"));
                 ftOut("retiredErr", retiredErr);
                 ftOut("legal",      ArnM::exist( ftLegalPath));
+                app.quit();
+            });
+        });
+        return app.exec();
+    }
+
+    if (mode == "providerFolder") {  // H10: a folder named "x!" is a plain folder, not a provider
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        ArnM::setValue("/ft/pf/x!/y", 1);
+        QTimer::singleShot( 0, &app, [&]() {
+            {
+                ArnItem  item;
+                ftOut("opened",      item.open("/ft/pf/x!/"));
+                ftOut("notProvider", !item.isProvider());
+            }
+            ftOut("isFolder", ArnM::isFolder("/ft/pf/x!/"));
+            ftOut("items",    ArnM::items("/ft/pf/x!/") == QStringList("y"));
+            ArnM::destroyLink("/ft/pf/");
+            QTimer::singleShot( 100, &app, [&]() {
+                ftOut("destroyed", !ArnM::exist("/ft/pf/x!/y") && !ArnM::exist("/ft/pf/x!/"));
                 app.quit();
             });
         });

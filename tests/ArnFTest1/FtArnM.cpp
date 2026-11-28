@@ -16,6 +16,7 @@ private slots:
     void  testCleanExit_data();
     void  testCleanExit();
     void  testDestroyRoot();
+    void  testProviderFolder();
 };
 
 
@@ -96,6 +97,22 @@ void  FtArnM::testDestroyRoot()
                                 "QBasicTimer", "Cannot create children", nullptr };
     for (int i = 0; badTexts[i]; ++i)
         QVERIFY2( !err.contains( badTexts[i]), qPrintable( err));
+}
+
+
+//// H10: a folder named with a trailing "!" is a plain folder, open, items and destroy don't crash
+void  FtArnM::testProviderFolder()
+{
+    QMap<QString,int>  out;
+    QString  err;
+    int  exitCode = -1;
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "providerFolder", out, err, exitCode);
+    QCOMPARE( exitCode, 0);  // No crash
+    QCOMPARE( out.value("opened", -1), 1);
+    QCOMPARE( out.value("notProvider", -1), 1);
+    QCOMPARE( out.value("isFolder", -1), 1);
+    QCOMPARE( out.value("items", -1), 1);
+    QCOMPARE( out.value("destroyed", -1), 1);
 }
 
 

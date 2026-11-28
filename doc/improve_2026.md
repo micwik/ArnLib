@@ -1,6 +1,6 @@
 # ArnLib – Improvement & Bug Review
 
-Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-28 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4), [Review 3](#review-3--2026-11-28-commit-eb63e50))
+Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-28 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4), [Review 3](#review-3--2026-11-28-commit-eb63e50), [Review 4](#review-4--2026-11-28-commit-98a069d))
 Scope: everything under `src/` (core, sync/network, client/server, persist, RPC, zeroconf/discover, script/QML), plus build files and tests.
 
 **Constraint:** Qt 4, 5 and 6 must all stay supported. Every suggested fix below is meant to work with all three. Use `#if QT_VERSION` guards or `ArnCompat` where the APIs differ, and avoid C++11-only syntax in code that Qt4 builds compile.
@@ -813,6 +813,85 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 5. **L24, L25, L26, L27** and the nits.
 
 All Review 3 items are done.
+
+---
+
+## Review 4 – 2026-11-28 (commit 98a069d)
+
+Reviewed commit: `98a069d` (branch `fix2026`) · Review date: 2026-11-28
+Scope: all of `src/` again, except third-party `src/mDNS/`. Items already covered by Review 1, 2 or 3 are not repeated. Code added by the Review 1–3 fixes was read with extra care.
+Found by reading the code, **not yet reproduced** by tests. **Verdict** per item: *Confirmed* = the code path is clear, *Plausible* = depends on timing, usage or intent.
+Each item says whether the input comes before login or after login (authorized peer, see the trust model).
+Same constraint as above: fixes must work with Qt 4, 5 and 6.
+
+### Checklist (Review 4)
+
+#### High
+- [x] **H10** A folder named with a trailing `!` (e.g. `/x!/`) becomes a provider without a twin: `ref()` / `deref()` dereference a null value link (crash) – [src/ArnLink.cpp:69](../src/ArnLink.cpp#L69) – fixed
+
+#### Medium
+- [ ] **M24** `ArnClient` reconnect re-enters itself when a connected socket is aborted: with auto connect the connection is torn down and remade every retry time, with a host list the wrong host is used – [src/ArnClient.cpp:1193](../src/ArnClient.cpp#L1193)
+
+#### Low
+- [ ] **L30** Host list: the queued `doTcpError(int)` acts on the next connection attempt, emits a stale error and skips a host – [src/ArnClient.cpp:945](../src/ArnClient.cpp#L945)
+- [ ] **L31** Two local `ArnMonitor`s on the same path each emit `arnItemCreated` and the mode signals twice – [src/ArnMonitor.cpp:191](../src/ArnMonitor.cpp#L191)
+- [ ] **L32** Persist `rm` of a file-persisted object with Save mode (or mandatory) leaves a DataBase item with `storeId` 0, its value is never saved – [src/ArnPersist.cpp:354](../src/ArnPersist.cpp#L354)
+
+#### Nits
+- [ ] **N6** XStringMap key ending in `|` is parsed as a frame, the whole record is dropped – [src/ArnXStringMap.cpp:779](../src/ArnXStringMap.cpp#L779)
+- [ ] **N7** `Q_ASSERT` after `metaTypeCreate()` for a type that can't be created: remote data trips it in debug builds – [src/ArnBasicItem.cpp:631](../src/ArnBasicItem.cpp#L631)
+- [ ] **N8** Threaded `ArnItemValve` uses `toInt()` on real text ("2.5" is false), missed by L21 – [src/ArnItemValve.cpp:119](../src/ArnItemValve.cpp#L119)
+- [ ] **N9** `QmlMFileIO::write()` / `writeBytes()` report success when the write fails – [src/ArnQmlMSystem.cpp:96](../src/ArnQmlMSystem.cpp#L96)
+
+### Details (Review 4)
+
+#### H10 – Folder with a trailing `!` crashes on reference
+**Where:** [src/ArnLink.cpp:69](../src/ArnLink.cpp#L69) (`_isProvider = name_.endsWith('!')`, also for folders), `valueLink()` [:1074-1079](../src/ArnLink.cpp#L1074), `ref()` [:1154](../src/ArnLink.cpp#L1154) (same in `deref()`, `refCount()`, `setRefCount()`, `decZeroRefs()`, `isLastZeroRef()`); `ArnM::linkMain()` [src/ArnM.cpp:697](../src/ArnM.cpp#L697), `destroyLinkMain()` [:956](../src/ArnM.cpp#L956), `getRawLink()` [:839](../src/ArnM.cpp#L839) (only refuses `!!`)
+**Problem:** a twin is only made for a leaf provider (`linkMain()` skips folders), but the `ArnLink` constructor marks a folder named `x!` as provider too. `valueLink()` returns `_twin` for a provider, which is null here, and every reference count function then reads `vLink->_mutex`.
+**Impact:** null dereference (crash) on any reference to the folder itself:
+- Local: `ArnItem item; item.open("/x!/")`, `ArnM::items("/x!/")`, `ArnM::isFolder("/x!/")`. An intermediate folder (`/x!/y`) is created without error, so the crash comes later.
+- Destroying the folder, or any of its parents (also `/`), crashes in `destroyLinkMain()` (`link->ref()`).
+- Remote, after login: `set path=/x!/y` (Write + Create) creates the folder, then `ls path=/x!/` ([src/ArnSync.cpp:1754](../src/ArnSync.cpp#L1754), Read only) or `sync path=/x!/` crashes the server. Once the folder exists, any Read user can trigger it.
+**Fix:** `_isProvider = !_isFolder && name_.endsWith('!')`, so a folder is never a provider (a folder can't have a twin, see `Arn::twinPath()`). Optionally also refuse folder names ending with `!` in `getRawLink()`. Add a test (open, ls and destroy of `/x!/`).
+**Verdict:** Confirmed (code path).
+**Done:** the `ArnLink` constructor sets `_isProvider` only for a leaf, so a folder `x!` is a plain folder (its `valueLink()` is itself). Such folder names are not refused, so existing trees (persist files, peers) still load. Test `FtArnM::testProviderFolder` (ArnFTest1, helper mode `providerFolder`): open, `isProvider()`, `isFolder()`, `items()` and destroy of `/ft/pf/x!/`; before the fix the helper crashed.
+
+#### M24 – Re-entrant reconnect in ArnClient
+**Where:** `doConnectArnLogic()` [src/ArnClient.cpp:1193](../src/ArnClient.cpp#L1193), `doTcpDisconnected()` [:978-995](../src/ArnClient.cpp#L978), `reConnectArn()` [:1007-1023](../src/ArnClient.cpp#L1007), `doTcpConnected()` [:1035](../src/ArnClient.cpp#L1035); trigger in [src/ArnDiscoverConnect.cpp:355](../src/ArnDiscoverConnect.cpp#L355)
+**Problem:** `doConnectArnLogic()` calls `_socket->abort()`. On a connected (or negotiating) socket this emits `disconnected()` synchronously, so `doTcpDisconnected()` runs inside the connect: the state is still Connected, so it emits Disconnected and calls `reConnectArn()`:
+- Single host: with auto connect it starts `_connectTimer`. Nothing stops this timer, not even `doTcpConnected()`. When it fires, `onConnectWaitDone()` → `doConnectArnLogic()` aborts the new good connection, which starts the timer again. The client reconnects every `retryTime` seconds, forever.
+- Host list: it runs a nested `doConnectArnLogic()`, which connects to the next host (`_nextHost` + 1). The outer call then does `connectToHost()` for its own host, which Qt ignores (already connecting), but sets `_curConnectAP` and `_curPrio` to that host. With one host the nested call reports TriedAll and starts the timer, as in the single host case.
+
+The same timer loop happens when the application connects while a retry timer is still pending.
+**Impact:** endless reconnect cycle (all synced items are re-synced each time), or a connection to a lower priority host reported as another. Triggers: `connectToArn()` / `connectToArnList()` on a connected client, and the ArnDiscoverConnector "Request = Start_connect" value (`doClientConnectRequest()`), which is meant to be used while connected. Local API use, no remote input.
+**Fix:** in `doConnectArnLogic()`, stop `_connectTimer` and suppress the reconnect for the own abort (a flag checked in `doTcpDisconnected()` / `reConnectArn()`, or set `_connectStat` to Connecting before `abort()` and emit Disconnected explicitly). Also stop `_connectTimer` in `doTcpConnected()`. Add a test: auto connect, connect, call `connectToArn()` again, check that the connection stays up for more than `retryTime`.
+**Verdict:** Confirmed (code path).
+
+#### L30 – Stale socket error in host list mode
+[src/ArnClient.cpp:939-975](../src/ArnClient.cpp#L939): when the server closes, Qt emits `errorOccurred(RemoteHostClosedError)` before `disconnected()`. `doTcpError()` only queues `doTcpError(int)`. Then `doTcpDisconnected()` runs, and in list mode its `reConnectArn()` starts the next host (state Connecting). The queued call then sees Connecting (not Disconnected), sets Error, emits `tcpError()` with the old error text and `connectionStatusChanged(Error)`, and its `reConnectArn()` aborts the attempt just started and moves on, so one host in the list is skipped. Single host mode is not affected (the queued call sees Disconnected).
+**Fix:** let the queued error belong to a connect attempt (e.g. a connect sequence number given with the queued call) and drop it when a new attempt has started. Consider together with M24. **Verdict:** Confirmed (code path, list mode with 2 or more hosts).
+
+#### L31 – Duplicate signals from local monitors
+[src/ArnMonitor.cpp:188-205](../src/ArnMonitor.cpp#L188), [:418](../src/ArnMonitor.cpp#L418), [:312-315](../src/ArnMonitor.cpp#L312): a local `ArnMonitor` (no client) creates its own sensor `ArnItemNet( arnNullptr)` on the monitor path, so the session handler is null. Each sensor sends its monitor events to the whole link, and every local monitor accepts events with session handler null. With two local monitors on the same path, each gets ItemCreated and ItemModeChg from both sensors: `arnItemCreated`, `arnItemModeChanged` and `arnChildModeChanged` are emitted twice (found children are deduplicated by `_foundChilds`). Typical with QML (`ArnMonitorQml`) used in more than one view.
+**Fix:** give the sensor a unique session handler (e.g. `new ArnItemNet( this)`) and accept only events with `d->_arnClient ? client : this`. **Verdict:** Confirmed (code path).
+
+#### L32 – Persist rm leaves an item without store id
+[src/ArnPersist.cpp:354-368](../src/ArnPersist.cpp#L354), [`setupMandatory()` :336-348](../src/ArnPersist.cpp#L336), [`doArnUpdate()` :434-441](../src/ArnPersist.cpp#L434), [`doArnModeChanged()` :392](../src/ArnPersist.cpp#L392): an object that is file persisted never gets a DB row; `doArnModeChanged()` returns early when Save mode is set on it (already in `_itemPersistMap`). When `pv_rm` removes the file, `removeFilePersistItem()` turns the item into a DataBase item and calls `setupMandatory()`. With Save mode the item is kept, with mandatory it is returned as is (the path is still in `_pathPersistMap`, so no Save mode is added); in both cases `storeId` is 0. Each later change logs "Can't get persist storeId for doArnUpdate" and the value is not saved, although the object is in Save mode. Remote input after login (persist SAPI), or local use.
+**Fix:** in `removeFilePersistItem()`, for an item kept in the map, do the DB setup as in `doArnModeChanged()` (get the row with `getDbValue()` or `insertDbValue()` the current value, then `setStoreId()`), and remove the path from `_pathPersistMap` before `setupMandatory()`. **Verdict:** Plausible (needs Save mode or mandatory on a file persisted object).
+
+#### Nits
+- **N6** [src/ArnXStringMap.cpp:779](../src/ArnXStringMap.cpp#L779), [:704-714](../src/ArnXStringMap.cpp#L704): `fromXString()` treats `|=` as the start of a framed value. A key that ends with `|` is written unchanged (`k|=v`, also with AnyKey, as `stringCode()` doesn't code `|`), so reading it back fails and `fromXString()` returns false, losing the whole record. Code `|` at the end of a key (e.g. as `^:` coded key), or document that keys must not end with `|`.
+- **N7** [src/ArnBasicItem.cpp:630-631](../src/ArnBasicItem.cpp#L630), [src/ArnRpc.cpp:1210-1211](../src/ArnRpc.cpp#L1210): after `Arn::metaTypeCreate()` there is only a `Q_ASSERT`. For a registered type id that can't be created (e.g. `void`, or a type without default constructor on Qt 6) it returns null. Remote data (VariantBin export code, or `tb<void>` in an RPC call) then trips the assert in a debug build. Release builds fail cleanly in `metaTypeLoad()`. Replace the assert with an error log and return, as M21 did for default args.
+- **N8** [src/ArnItemValve.cpp:119](../src/ArnItemValve.cpp#L119): when the value comes with the event (a threaded link, e.g. a value from the net in a threaded app), `itemUpdated()` uses `value->toInt() != 0`. For real text "2.5" this gives false, the non-threaded path (`ArnItemB::toBool()`) gives true. Use `Arn::textToInt( *value) != 0` as the L21 fix did in `ArnItem`.
+- **N9** [src/ArnQmlMSystem.cpp:86-100](../src/ArnQmlMSystem.cpp#L86), [:125-139](../src/ArnQmlMSystem.cpp#L125): `QmlMFileIO::write()` and `writeBytes()` return true after a failed or short write (disk full, I/O error). Check `QTextStream::status()` / the `write()` size (and `flush()`), as M6 did for persist.
+
+### Suggested order (Review 4)
+1. **H10**: one-line fix; add a test (open, ls and destroy of a folder `/x!/`).
+2. **M24, L30**: same reconnect code, fix together; add client reconnect tests (ArnUtest2, a hang shows as a timeout).
+3. **L31, L32**: small local fixes, with monitor and persist tests.
+4. The nits.
+
+Also read without new findings: ArnSync login, info, flux and remote regex code, ArnSyncLogin, ArnServer and ArnServerRemote, ArnItemNet, ArnEvent, ArnBasicItem value set and import, ArnM link and destroy, the ArnRpc receive path, ArnDepend, ArnPipe, the ArnDiscover browser and connector, the ArnZeroConf browse count, `Arn.cpp` helpers.
 
 ---
 
