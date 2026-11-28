@@ -104,6 +104,7 @@ private slots:
     void  testAtomicOpNet();
     void  testBiDirNet();
     void  testMonitorNet();
+    void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
 };
@@ -539,6 +540,31 @@ void  UtNet2::testMonitorNet()
     ArnM::destroyLink( base + "srv/old");
     QTRY_COMPARE_WITH_TIMEOUT( spyDel.count(), 1, 3000);
     QCOMPARE( spyDel.at(0).at(0).toString(), QString( base + "cli/old"));
+}
+
+
+//// L13: a server side folder delete does not lock the client while the local folder is destroyed.
+/// Here the monitorClosed slot uses the client (e.g. to restart the monitor).
+void  UtNet2::testServerDeleteNoDeadlock()
+{
+    const QString  base = "/ut/net2/srvdel/";
+    ArnM::setValue( base + "srv/sub/v", 1);
+    setupConnected( base);
+    ArnMonitor  mon;
+    QSignalSpy  spyFound( &mon, SIGNAL(arnChildFound(QString)));
+    QVERIFY( mon.start( base + "cli/sub/", client));
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 1, 3000);
+
+    int  closedCount = 0;
+    QString  localMount, remoteMount;
+    connect( &mon, &ArnMonitor::monitorClosed, this, [&]() {
+        client->getLocalRemotePath( base + "cli/sub/", localMount, remoteMount);  // Locks the client
+        ++closedCount;
+    });
+    ArnM::destroyLink( base + "srv/sub/");
+    QTRY_COMPARE_WITH_TIMEOUT( closedCount, 1, 3000);
+    QCOMPARE( localMount, QString( base + "cli/"));
+    QCOMPARE( remoteMount, QString( base + "srv/"));
 }
 
 

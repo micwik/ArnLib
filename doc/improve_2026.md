@@ -507,7 +507,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L10** `ArnItemPrivate::_emitChangedVariant` is not initialized – [src/ArnItem.cpp:88](../src/ArnItem.cpp#L88) – fixed
 - [x] **L11** Threaded pipe `addValue(ARNREAL)` sends only 6 significant digits – [src/ArnLink.cpp:591](../src/ArnLink.cpp#L591) – fixed
 - [x] **L12** `ArnMonitor::start()` again duplicates a connection and keeps the found list – [src/ArnMonitor.cpp:203](../src/ArnMonitor.cpp#L203) – fixed
-- [ ] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110)
+- [x] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110) – fixed
 - [ ] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421)
 - [ ] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120)
 - [ ] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398)
@@ -627,6 +627,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L13 – Mutex held across destroyLink in ArnClient
 [src/ArnClient.cpp:1106-1122](../src/ArnClient.cpp#L1106): `onCommandDelete()` (remote delete) keeps `QMutexLocker` on `d->_mutex` while `ArnM::destroyLink()` runs synchronously. The Retired event reaches `ArnSync::customEvent()`; for a monitor item it calls `doArnMonEvent()`, which calls `_toRemotePathCB` → `getLocalRemotePath()` when the client has no remote Read right (free paths only, [src/ArnSync.cpp:2112](../src/ArnSync.cpp#L2112)). That locks the same non-recursive QMutex: self-deadlock of the main thread.
 **Fix:** find `localPath` under the lock, release it, then call `destroyLink()`. **Verdict:** Plausible (needs monitor + free path client + server delete).
+**Done:** `onCommandDelete()` finds `localPath` under the lock and calls `destroyLink()` after releasing it. Also covers a second, more likely trigger: an application slot on `ArnMonitor::monitorClosed()` / `arnLinkDestroyed()` that uses the client (e.g. restarts the monitor, `getLocalRemotePath()`, mount point functions) during the synchronous destroy.
+**Tests:** ArnUtest2 `UtNet2::testServerDeleteNoDeadlock`: a client monitor on a mounted folder, its `monitorClosed` slot calls `client->getLocalRemotePath()`, the server destroys the folder; the slot runs once and gets the mount paths. On the old code the main thread deadlocks in `getLocalRemotePath()` (killed by timeout).
 
 #### L14 – Mount point prefix compare
 [src/ArnClient.cpp:416-427](../src/ArnClient.cpp#L416), lookups at [:834](../src/ArnClient.cpp#L834) and [:1115](../src/ArnClient.cpp#L1115): `localPath`/`remotePath` are stored as given (no trailing `/`) and compared with `startsWith`.

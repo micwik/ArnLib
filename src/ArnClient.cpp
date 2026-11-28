@@ -1107,18 +1107,20 @@ void  ArnClient::onCommandDelete( const QString& remotePath)
 {
     Q_D(ArnClient);
 
-    QMutexLocker  locker( &d->_mutex);
-
     // qDebug() << "ArnClient-delete: remotePath=" << remotePath;
     QString  localPath;
-    foreach (const MountPointSlot* mountPoint, d->_mountPoints) {
-        if (remotePath.startsWith( mountPoint->remotePath)) {
-            localPath = Arn::changeBasePath( mountPoint->remotePath, mountPoint->localPath, remotePath);
-            break;
+    {
+        QMutexLocker  locker( &d->_mutex);
+
+        foreach (const MountPointSlot* mountPoint, d->_mountPoints) {
+            if (remotePath.startsWith( mountPoint->remotePath)) {
+                localPath = Arn::changeBasePath( mountPoint->remotePath, mountPoint->localPath, remotePath);
+                break;
+            }
         }
     }
     if (!localPath.isEmpty())
-        ArnM::destroyLink( localPath);
+        ArnM::destroyLink( localPath);  // Not locked, its events can call back into this client
 }
 
 
