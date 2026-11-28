@@ -43,6 +43,14 @@
 #include <QTime>
 
 
+//// Session id of the monitor events: the client, or for a local monitor the monitor itself (own sensor only)
+static void*  monSessionId( const ArnMonitor* monitor, ArnClient* client)
+{
+    return client ? static_cast<void*>( client)
+                  : static_cast<void*>( const_cast<ArnMonitor*>( monitor));
+}
+
+
 ArnMonitorPrivate::ArnMonitorPrivate()
 {
     _arnClient    = arnNullptr;
@@ -188,7 +196,7 @@ bool  ArnMonitor::start( const QString& path, ArnClient* client)
     else {  // No client, do local monitor. 2 items used, "sensor" (ArnItemNet) and this ArnMonitor to same path.
         if (!open( d->_monitorPath))  return false;
 
-        d->_localMonItem = new ArnItemNet( arnNullptr);
+        d->_localMonItem = new ArnItemNet( monSessionId( this, arnNullptr));  // Other local monitors ignore it
         if (!d->_localMonItem->open( d->_monitorPath)) {
             close();
             return false;
@@ -254,7 +262,7 @@ void  ArnMonitor::sendArnMonEvent( int type, const QByteArray& data)
 
     if (!isOpen())  return;
 
-    ArnEvMonitor  ev( type, data, true, d->_arnClient);
+    ArnEvMonitor  ev( type, data, true, monSessionId( this, d->_arnClient));
     sendArnEventLink( &ev);
 }
 
@@ -415,7 +423,7 @@ void  ArnMonitor::customEvent( QEvent* ev)
         if (!target)  break;  // No target, deleted/closed ...
 
         // qDebug() << "ArnMonitor Ev Monitor:";
-        if (e->sessionHandler() == d->_arnClient)  // Event is for this session (client)
+        if (e->sessionHandler() == monSessionId( this, d->_arnClient))  // Event is for this session (client or own sensor)
             dispatchArnMonEvent( e->monEvType(), e->data(), e->isLocal());
         break;
     }

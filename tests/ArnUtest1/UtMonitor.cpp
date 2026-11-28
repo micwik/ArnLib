@@ -61,6 +61,7 @@ private slots:
     void  testStartAgain();
     void  testClosed();
     void  testDeleteSeenInWorkerThread();
+    void  testTwoMonitorsSamePath();
 };
 
 
@@ -250,6 +251,51 @@ void  UtMonitor::testDeleteSeenInWorkerThread()
 
     worker.quit();
     QVERIFY( worker.wait( 3000));
+}
+
+
+//// L31: two local monitors on the same path each get their own events once
+void  UtMonitor::testTwoMonitorsSamePath()
+{
+    const QString  base = "/ut/mon/two/";
+    ArnM::setValue( base + "old", 1);
+    ArnMonitor  monA;
+    ArnMonitor  monB;
+    QSignalSpy  spyFoundA( &monA, SIGNAL(arnChildFound(QString)));
+    QSignalSpy  spyFoundB( &monB, SIGNAL(arnChildFound(QString)));
+    QSignalSpy  spyCreatedA( &monA, SIGNAL(arnItemCreated(QString)));
+    QSignalSpy  spyCreatedB( &monB, SIGNAL(arnItemCreated(QString)));
+    QSignalSpy  spyChildModeA( &monA, SIGNAL(arnChildModeChanged(QString,int)));
+    QSignalSpy  spyChildModeB( &monB, SIGNAL(arnChildModeChanged(QString,int)));
+    QSignalSpy  spyItemModeA( &monA, SIGNAL(arnItemModeChanged(QString,int)));
+    QSignalSpy  spyItemModeB( &monB, SIGNAL(arnItemModeChanged(QString,int)));
+    QVERIFY( monA.start( base));
+    QVERIFY( monB.start( base));
+    QTRY_COMPARE_WITH_TIMEOUT( spyFoundA.count(), 1, 2000);
+    QTRY_COMPARE_WITH_TIMEOUT( spyFoundB.count(), 1, 2000);
+
+    ArnM::setValue( base + "new", 1);
+    QTRY_VERIFY_WITH_TIMEOUT( spyPaths( spyCreatedA).contains( base + "new"), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT( spyPaths( spyCreatedB).contains( base + "new"), 2000);
+    QTest::qWait( 50);
+    QCOMPARE( spyPaths( spyCreatedA).count( base + "new"), 1);
+    QCOMPARE( spyPaths( spyCreatedB).count( base + "new"), 1);
+
+    ArnItem  item( base + "new");
+    item.setSaveMode();
+    QTRY_VERIFY_WITH_TIMEOUT( spyPaths( spyChildModeA).contains( base + "new"), 2000);
+    QTRY_VERIFY_WITH_TIMEOUT( spyPaths( spyChildModeB).contains( base + "new"), 2000);
+    QTest::qWait( 50);
+    QCOMPARE( spyPaths( spyChildModeA).count( base + "new"), 1);
+    QCOMPARE( spyPaths( spyChildModeB).count( base + "new"), 1);
+    QCOMPARE( spyPaths( spyItemModeA).count( base + "new"), 1);
+    QCOMPARE( spyPaths( spyItemModeB).count( base + "new"), 1);
+
+    int  nFoundB = spyFoundB.count();
+    monA.reStart();
+    QTRY_COMPARE_WITH_TIMEOUT( spyFoundA.count(), 2 + 2, 2000);  // old, new and again both
+    QTest::qWait( 50);
+    QCOMPARE( spyFoundB.count(), nFoundB);  // Not restarted
 }
 
 

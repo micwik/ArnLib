@@ -834,7 +834,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### Low
 - [x] **L30** Host list: the queued `doTcpError(int)` acts on the next connection attempt, emits a stale error and skips a host – [src/ArnClient.cpp:945](../src/ArnClient.cpp#L945) – fixed
-- [ ] **L31** Two local `ArnMonitor`s on the same path each emit `arnItemCreated` and the mode signals twice – [src/ArnMonitor.cpp:191](../src/ArnMonitor.cpp#L191)
+- [x] **L31** Two local `ArnMonitor`s on the same path each emit `arnItemCreated` and the mode signals twice – [src/ArnMonitor.cpp:191](../src/ArnMonitor.cpp#L191) – fixed
 - [ ] **L32** Persist `rm` of a file-persisted object with Save mode (or mandatory) leaves a DataBase item with `storeId` 0, its value is never saved – [src/ArnPersist.cpp:354](../src/ArnPersist.cpp#L354)
 
 #### Nits
@@ -876,6 +876,7 @@ The same timer loop happens when the application connects while a retry timer is
 #### L31 – Duplicate signals from local monitors
 [src/ArnMonitor.cpp:188-205](../src/ArnMonitor.cpp#L188), [:418](../src/ArnMonitor.cpp#L418), [:312-315](../src/ArnMonitor.cpp#L312): a local `ArnMonitor` (no client) creates its own sensor `ArnItemNet( arnNullptr)` on the monitor path, so the session handler is null. Each sensor sends its monitor events to the whole link, and every local monitor accepts events with session handler null. With two local monitors on the same path, each gets ItemCreated and ItemModeChg from both sensors: `arnItemCreated`, `arnItemModeChanged` and `arnChildModeChanged` are emitted twice (found children are deduplicated by `_foundChilds`). Typical with QML (`ArnMonitorQml`) used in more than one view.
 **Fix:** give the sensor a unique session handler (e.g. `new ArnItemNet( this)`) and accept only events with `d->_arnClient ? client : this`. **Verdict:** Confirmed (code path).
+**Done:** a local monitor uses itself as session id (`monSessionId()` in ArnMonitor.cpp: the client, or the monitor without a client) for its sensor, its own events (`sendArnMonEvent()`, e.g. `reStart()`) and the filter in `customEvent()`. So it only reacts to its own sensor, and `reStart()` doesn't restart the other monitors. Client mode is unchanged. Test `UtMonitor::testTwoMonitorsSamePath` (ArnUtest1): two monitors on the same path, each gets `arnItemCreated` and the mode signals once (before the fix twice).
 
 #### L32 – Persist rm leaves an item without store id
 [src/ArnPersist.cpp:354-368](../src/ArnPersist.cpp#L354), [`setupMandatory()` :336-348](../src/ArnPersist.cpp#L336), [`doArnUpdate()` :434-441](../src/ArnPersist.cpp#L434), [`doArnModeChanged()` :392](../src/ArnPersist.cpp#L392): an object that is file persisted never gets a DB row; `doArnModeChanged()` returns early when Save mode is set on it (already in `_itemPersistMap`). When `pv_rm` removes the file, `removeFilePersistItem()` turns the item into a DataBase item and calls `setupMandatory()`. With Save mode the item is kept, with mandatory it is returned as is (the path is still in `_pathPersistMap`, so no Save mode is added); in both cases `storeId` is 0. Each later change logs "Can't get persist storeId for doArnUpdate" and the value is not saved, although the object is in Save mode. Remote input after login (persist SAPI), or local use.
