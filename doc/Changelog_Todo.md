@@ -19,6 +19,37 @@ Minor
 * Converter classes for ArnPipes to other streams (e.g UART, TCP etc).
 * Addition to login a system to "pair" ArnServer and ArnClient.
 
+Done in 4.2
+-----------
+* Adopted to Qt6.9, deprecated Qt APIs replaced by ArnCompat helpers.
+  Qt4, Qt5 and Qt6 are still supported.
+* Added security version 2, negotiated with the peer (legacy version 1 still works).
+  TLS 1.2 or later with forward secrecy, stretched login key and man in the middle detection.
+* Added own server certificate, ArnServer::loadSslCertificate().
+  The client can check it with ArnClient::isServerVerified().
+* Failed logins now slow down further logins from the same client address.
+* Added limits for received lines, pipe queues and remote overwrite regexp.
+  See ArnServer/ArnClient setReceiveLineMax() and setPipeQueueMax().
+* Write access now implies Read access.
+* Added Arn::textToInt() and Arn::realToInt().
+  Real values as text now give an int truncated as for a Real.
+* Destroy of root now destroys all children except /Local/.
+* Added unit and function tests: ArnUtest1-3, ArnFTest1 and ArnTestAll for all.
+* Fixed malformed network data reading out of bounds or looping, also before login (C2).
+* Fixed unbounded receive buffer before login (H5).
+* Fixed ArnRpc argument count off by one, reading outside the stack (C3).
+* Fixed persist service path traversal ("..") outside the persist directory (C4).
+* Fixed get command creating objects without Create privilege (H6).
+* Fixed WhoIAm keys creating server paths before login (H8).
+* Fixed double delete when copying ArnBasicItem / ArnAdaptItem (H3).
+* Fixed UTF-8 text starting with a non-ASCII byte being lost at export (H7).
+* Fixed crash for a folder named with a trailing "!" (H10).
+* Fixed use after free of events and links between threads (M14).
+* Fixed hang or deadlock deleting started ArnScriptJobs and at server delete (M23, L13).
+* Fixed persist data loss on I/O errors and at the file to database switch (M6, L32).
+* Fixed ArnClient reconnect loop when connecting again while connected (M24).
+* Many more bug fixes from code reviews, see doc/improve_2026.md.
+
 Done in 4.1
 -----------
 * Added optional SSL-enryption
