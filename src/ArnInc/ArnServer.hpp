@@ -163,7 +163,8 @@ public:
      *  by ArnClient::passwordHash() (see also ArnBrowser Settings).
      *  \param[in] userName
      *  \param[in] password in clear text or Hashed
-     *  \param[in] allow have flags defining allowed basic operations (write, delete ...)
+     *  \param[in] allow have flags defining allowed basic operations (write, delete ...).
+     *             Write implies Read, as synced objects send their values back.
      */
     void  addAccess( const QString& userName, const QString& password, Arn::Allow allow);
 

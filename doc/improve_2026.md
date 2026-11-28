@@ -1,6 +1,6 @@
 # ArnLib – Improvement & Bug Review
 
-Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-27 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4))
+Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-28 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4), [Review 3](#review-3--2026-11-28-commit-eb63e50))
 Scope: everything under `src/` (core, sync/network, client/server, persist, RPC, zeroconf/discover, script/QML), plus build files and tests.
 
 **Constraint:** Qt 4, 5 and 6 must all stay supported. Every suggested fix below is meant to work with all three. Use `#if QT_VERSION` guards or `ArnCompat` where the APIs differ, and avoid C++11-only syntax in code that Qt4 builds compile.
@@ -662,6 +662,140 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 2. **H8**: pre-login input, small local fix in ArnServerRemote.
 3. **M14, M17, M18, L12, L13, L14, L17**: small, local changes; add tests (closed/reopened item in another thread, discover add after resolve).
 4. **H9**: documented only (no code change).
+
+---
+
+## Review 3 – 2026-11-28 (commit eb63e50)
+
+Reviewed commit: `eb63e50` (branch `fix2026`) · Review date: 2026-11-28
+Scope: all of `src/` again, except third-party `src/mDNS/`. Items already covered by Review 1 or 2 are not repeated.
+Found by reading the code, **not yet reproduced** by tests. **Verdict** per item: *Confirmed* = the code path is clear, *Plausible* = depends on timing, usage or intent.
+Same constraint as above: fixes must work with Qt 4, 5 and 6.
+
+### Checklist (Review 3)
+
+#### Medium
+- [x] **M20** A client with Write but no Read privilege can read any value and list children through `sync` (and monitor) – [src/ArnSync.cpp:1439](../src/ArnSync.cpp#L1439)
+- [ ] **M21** ArnRpc named-arg call: a missing parameter of an unregistered type is passed as a null pointer, giving a remote crash – [src/ArnRpc.cpp:986](../src/ArnRpc.cpp#L986)
+- [ ] **M22** With ignoreSameValue, `setValue(int)` on a Real value is dropped when it equals the truncated value (3 on 3.7) – [src/ArnBasicItem.cpp:937](../src/ArnBasicItem.cpp#L937)
+- [ ] **M23** Preemptive ArnScriptJobs: job threads are never stopped or deleted and keep using the deleted watchdog thread – [src/ArnScriptJobs.cpp:378](../src/ArnScriptJobs.cpp#L378)
+
+#### Low
+- [ ] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
+- [ ] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
+- [ ] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
+- [ ] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
+- [ ] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
+- [ ] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
+- [ ] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
+- [ ] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
+- [ ] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
+- [ ] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
+- [ ] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
+- [ ] **L29** `ArnZeroConfRegister`: a registration error reported by the callback leaves the service ref and notifier allocated – [src/ArnZeroConf.cpp:521](../src/ArnZeroConf.cpp#L521)
+
+#### Nits
+- [ ] **N1** `XStringMap` copy constructor and `operator=` don't copy the options – [src/ArnXStringMap.cpp:60](../src/ArnXStringMap.cpp#L60)
+- [ ] **N2** `$heartbeat off` is also handled as a received heartbeat (missing `else`) – [src/ArnRpc.cpp:1241](../src/ArnRpc.cpp#L1241)
+- [ ] **N3** `ArnServer::start()` called again connects `newConnection()` once more – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296)
+- [ ] **N4** `ArnPipe( ArnPipePrivate&, ...)` constructor doesn't call `init()`, so no pipe mode – [src/ArnPipe.cpp:73](../src/ArnPipe.cpp#L73)
+- [ ] **N5** With `Arn::debugRPC`, `pipeInput()` and `destroyPipe()` dereference a possibly null `_pipe` – [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677)
+
+### Details (Review 3)
+
+#### M20 – Write-only privilege reads values through sync
+**Where:** [src/ArnSync.cpp:1439](../src/ArnSync.cpp#L1439) (`doCommandSync`), value sent at [:1472-1477](../src/ArnSync.cpp#L1472), monitor at [:1462](../src/ArnSync.cpp#L1462) and [:2129](../src/ArnSync.cpp#L2129), later updates in `addToFluxQue()` [:2295](../src/ArnSync.cpp#L2295)
+**Problem:** `get` and `ls` require `Allow::Read` (or a free path), but `sync` only requires `isAny( ReadWrite)`. After a sync the server sends the current value, every later change, and for a monitor (`smode=mon` or a `MonitorStart` event) the names of all children. The server side flux path only checks `_remoteAllow` (what the client allows), never the session's own `Read` right.
+**Impact:** an account added with `Arn::Allow::Write` (without `Read`) can read any object and walk the whole tree. Post-login, so only an authorized peer, but it defeats a write-only account.
+**Fix:** keep `sync` allowed for Write (needed to write), but on the server don't queue value flux, mode or monitor events to a session without `Read` unless the path is free. Or refuse `sync` with `smode=mon` without Read. Add a test with a Write-only user.
+**Verdict:** Confirmed (code path). Check first that write-only accounts are meant to be blind; if Write is defined as including read, document it instead.
+**Done:** decided that Write implies Read. `ArnSyncLogin::addAccess()` adds Read to an entry with Write, so `get`, `ls`, monitor and `getAllow()` are consistent with sync. Documented at `Arn::Allow::Write` and `ArnServer::addAccess()`.
+
+#### M21 – Null default argument for an unregistered parameter type
+**Where:** [src/ArnRpc.cpp:986-997](../src/ArnRpc.cpp#L986) (`argLogic`), [:1178-1180](../src/ArnRpc.cpp#L1178) (`importArgData`), [:767](../src/ArnRpc.cpp#L767), `Arn::metaTypeCreate()` [src/ArnInc/ArnCompat.hpp:139](../src/ArnInc/ArnCompat.hpp#L139)
+**Problem:** in a named-argument call, a method parameter the caller didn't give gets a default value from `Arn::metaTypeCreate( Arn::metaTypeId( parType))`. For a type that is not a registered metatype (a plain enum, a custom struct), the id is 0 and `create()` returns null. The null pointer is passed with `dataAsArg` as the `QGenericArgument` data. `invokeMethod()` is a direct call (same thread), and the moc code dereferences `_a[n]`.
+**Impact:** remote crash (null dereference) of the provider. Example: provider slot `pv_set(int value, Mode mode)` with `Mode` an unregistered enum. The peer sends `set value=5`. Needs Write on the RPC pipe (post-login) and such a slot, which works locally, so it can go unnoticed.
+**Fix:** in `argLogic()`, if `aiSlot.typeId == 0` or `aiSlot.data == arnNullptr`, log `RpcReceiveError` ("Type unknown for default arg") and return false.
+**Verdict:** Confirmed (code path).
+
+#### M22 – ignoreSameValue compares through a lossy conversion
+**Where:** [src/ArnBasicItem.cpp:932-941](../src/ArnBasicItem.cpp#L932), conversion in [src/ArnLink.cpp:128-129](../src/ArnLink.cpp#L128); same pattern for `setValue(bool)` [:987](../src/ArnBasicItem.cpp#L987) and `setBits()` [:1129](../src/ArnBasicItem.cpp#L1129)
+**Problem:** the "same value" check converts the current value to the new value's type: `value == holderLink->toInt( &isOk) && isOk`. For a Real link, `needInt()` truncates (`int(3.7)` = 3) and reports `isOk = true`.
+**Impact:** with ignoreSameValue on (`ArnM::setDefaultIgnoreSameValue(true)`, `setIgnoreSameValue(true)`), `setValue(3)` on a link holding 3.7 is ignored. The value stays 3.7 and no update is sent. A String value with leading space (" 3") is also seen as equal to 3.
+**Fix:** treat it as same only when the stored type matches (`holderLink->type() == Arn::DataType::Int` for `setValue(int)`), or compare in the stored type (e.g. `toReal() == value` for a Real link). Apply the same to bool and setBits.
+**Verdict:** Confirmed.
+
+#### M23 – Preemptive job threads are never stopped
+**Where:** [src/ArnScriptJobs.cpp:374-381](../src/ArnScriptJobs.cpp#L374), [:47-52](../src/ArnScriptJobs.cpp#L47), `ArnScriptJobSingle::newScriptJob()` [:88-107](../src/ArnScriptJobs.cpp#L88)
+**Problem:** `doPreemtiveStartNow()` creates one `ArnScriptJobThread` per job with no parent. Nothing stops or deletes them, and `ArnScriptJobs` has no destructor. `~ArnScriptJobThread()` only calls `wait()` on a thread running `exec()`, so deleting one would hang (the same bug dfb2427 fixed for the watchdog thread).
+**Impact:** deleting a started preemptive `ArnScriptJobs` deletes its child `_watchdogThread`, but the job threads keep running. A later script change in one of them calls `_watchdogThread->removeWatchdog()`/`addWatchdog()` on freed memory. At application exit the threads are still running. Leak in any case.
+**Fix:** add `~ArnScriptJobs()`: for each slot with a thread, `quit()`, `wait()`, `delete`. Also call `quit()` in `~ArnScriptJobThread()` before `wait()`, as in the watchdog thread.
+**Verdict:** Plausible (needs deleting a preemptive `ArnScriptJobs` before exit).
+
+#### L18 – Uninitialized `isNew` in ArnMonitor
+[src/ArnMonitor.cpp:161-165](../src/ArnMonitor.cpp#L161): `bool isNew;` is only written by `ArnSync::newNetItem()` on success ([src/ArnSync.cpp:450-465](../src/ArnSync.cpp#L450)). When the client has no Read/Write right and the path isn't free, or the open fails, it returns null without touching `isNew`. Then `if (isNew)` reads an uninitialized value (UB) and sends `MonitorStart` or `MonitorReStart` at random, for a monitor with no net item.
+**Fix:** `bool isNew = false;` and check the returned pointer (log, and return false or stay a local-only monitor). **Verdict:** Confirmed.
+
+#### L19 – Unbounded login key rounds on security version 1
+[src/ArnSync.cpp:1258-1262](../src/ArnSync.cpp#L1258), [:1356-1357](../src/ArnSync.cpp#L1356): the client takes `rounds` from login seq 1 when present, and only range checks it (`isRoundsOk`) when `_useSecurityVer >= 2`. In seq 3 it calls `ensureLoginKeyV2()` whenever the reply has `passCh`, also on version 1. A fake server, or a MITM on a version 1 connection, sends `rounds=2000000000` plus `passCh`, and the client's main thread runs 2·10⁹ HMACs (minutes to hours, frozen).
+**Fix:** only take/use `rounds` when `_useSecurityVer >= 2`, or always bound it to `[_loginKeyRoundsMin, Arn::loginKeyRoundsMax]` before `ensureLoginKeyV2()`. With version 1 and `passCh`, return Attack before computing. **Verdict:** Confirmed (malicious server or MITM).
+
+#### L20 – Item list size from the server
+[src/ArnClient.cpp:1238-1247](../src/ArnClient.cpp#L1238): `n = xsMap.maxEnumOf("item")` comes from the server's `Rls` reply. One entry `item2000000000=x` makes the client loop 2·10⁹ times, each with an O(size) `valueString()` lookup, building a huge list.
+**Fix:** collect only the entries present (iterate over the map, or cap `n` by `xsMap.size()`). **Verdict:** Confirmed (malicious server).
+
+#### L21 – Threaded pipe numeric signals for a real value
+[src/ArnItem.cpp:470-486](../src/ArnItem.cpp#L470): for a threaded pipe the value arrives as text and `changed(int)` uses `value->toInt()`, `changed(bool)` `value->toInt() != 0`. For "3.7" `QByteArray::toInt()` fails, so they give 0 / false. The non-threaded path (`doItemUpdate()`) gives 3 / true through `ArnLink::toInt()`. The same pipe behaves differently depending on threading.
+**Fix:** fall back to `int( value->toDouble())` when `toInt()` fails (same in `changed(bool)`). **Verdict:** Confirmed.
+
+#### L22 – Old RPC pipe stays connected after `setPipe()`
+[src/ArnRpc.cpp:262-278](../src/ArnRpc.cpp#L262), [`destroyPipe()` :1425](../src/ArnRpc.cpp#L1425): `setPipe()` (also from `open()`) only calls `deleteLater()` on the old pipe. Until the event loop deletes it, the old pipe is still open and connected:
+- Data arriving on the old pipe is queued to `pipeInput()` and executed as RPC calls. Replies go to the new pipe.
+- If the old link is destroyed in that window, its `arnLinkDestroyed()` runs `destroyPipe()`, which emits `pipeClosed()` and closes the **new** pipe.
+
+**Fix:** `disconnect( d->_pipe, 0, this, 0)` and `close()` the old pipe before `deleteLater()`. In `destroyPipe()`, ignore a sender that is not `d->_pipe`. **Verdict:** Plausible (reopen while traffic or destroy is in progress).
+
+#### L23 – ArnSapi reopen duplicates sender signals
+[src/ArnSapi.cpp:66-86](../src/ArnSapi.cpp#L66), [src/ArnRpc.cpp:429-465](../src/ArnRpc.cpp#L429): every `ArnSapi::open()` calls `addSenderSignals( this, _sendPrefix)`, which adds a new `ArnDynamicSignals` slot and connection per signal. Nothing is removed. After a second `open()` (e.g. to reconnect to another pipe after `pipeClosed()`), each `rq_`/`pv_` signal sends the RPC call twice, three times after a third open, and so on.
+**Fix:** add the sender signals only once (flag in `ArnSapiPrivate`), or clear the `ArnDynamicSignals` table and connections before adding. **Verdict:** Confirmed.
+
+#### L24 – ArnMonitorQml path conversion
+[src/ArnMonitor.cpp:346-349](../src/ArnMonitor.cpp#L346), [:378-387](../src/ArnMonitor.cpp#L378), [:351](../src/ArnMonitor.cpp#L351), [:370-374](../src/ArnMonitor.cpp#L370), override [src/ArnQml.cpp:371-380](../src/ArnQml.cpp#L371): `_foundChilds` holds real tree paths, but `foundChildDeleted()` searches `inPathConvert( path)` of an already real path. With `ArnQml::setArnRootPath("/Sys/Qml/x/")`, that becomes `/Sys/Qml/x/Sys/Qml/x/...` and is never found, so a deleted and re-created child doesn't get `arnChildFound` again. Also `arnChildDeleted`, `arnItemDeleted`, `arnChildModeChanged` and `arnItemModeChanged` emit real paths, while `arnChildFound` / `arnItemCreated` emit `outPathConvert()` paths.
+**Fix:** `indexOf( path)` in `foundChildDeleted()`, and `outPathConvert()` on the delete and mode signals. With the default root `/` nothing changes. **Verdict:** Confirmed (QML with a root path other than `/`).
+
+#### L25 – ArnDepend without dependencies
+[src/ArnDepend.cpp:237-249](../src/ArnDepend.cpp#L237): `startMonitor()` only reaches `completed()` through `deleteSlot()` of the last slot. With an empty `_depTab` (e.g. dependencies added conditionally) it never emits `completed()`.
+**Fix:** if `_depTab` is empty, emit `completed()` (queued) and return. **Verdict:** Confirmed.
+
+#### L26 – Browse remove on one interface
+[src/ArnZeroConf.cpp:1017-1049](../src/ArnZeroConf.cpp#L1017): the browse callback ignores `iface`. dns_sd reports a service once per interface (and protocol). The second add is ignored, but the first remove (e.g. one interface goes down, or IPv6 goes away) emits `serviceRemoved()`, while the service is still reachable on the other interface. `ArnDiscoverBrowser` then drops it.
+**Fix:** count adds per service name (or keep a set of interfaces) and remove only when the count reaches 0. **Verdict:** Plausible (multi-homed hosts).
+
+#### L27 – Persist touch overwrites the live value
+[src/ArnPersist.cpp:1130-1156](../src/ArnPersist.cpp#L1130), [`loadFile()` :989-990](../src/ArnPersist.cpp#L989): `sapiTouch()` creates an empty file if missing, then `loadFile()` sets the item to the file content with `SameValue::Accept`. For an object that already has a value but no file (e.g. a DB-persisted or plain value), the value becomes empty, and the empty value is what gets saved.
+**Fix (if touch means "make file persistent"):** when the file was just created, write the current value (`item->toByteArray()`) to it instead of loading the empty content. Document `pv_touch`. **Verdict:** Plausible (intent not documented).
+
+#### L28 – Signals from a destroyed ArnClient
+[src/ArnClient.cpp:269-284](../src/ArnClient.cpp#L269), [:147-153](../src/ArnClient.cpp#L147), [:975-992](../src/ArnClient.cpp#L975): `~ArnClient` runs `delete d_ptr`, and `~ArnClientPrivate` deletes a connected socket first. The socket emits `disconnected()`, so `doTcpDisconnected()` runs and emits `connectionStatusChanged( Disconnected)` and `tcpDisConnected()` to the application from inside the destructor. A slot that uses the client (e.g. `isEncrypted()`, `connectStatus()`) touches the socket and private data while they are being deleted. `reConnectArn()` is already blocked by `_isClosed` (L9).
+**Fix:** in `~ArnClient`, `disconnect( d->_socket, 0, this, 0)` (or `blockSignals(true)`) before `delete d_ptr`, or `abort()` the socket while the object is still intact. **Verdict:** Plausible (app slot on the status signals while deleting a connected client).
+
+#### L29 – ZeroConf register error after start
+[src/ArnZeroConf.cpp:504-525](../src/ArnZeroConf.cpp#L504), [:418-421](../src/ArnZeroConf.cpp#L418), [:487-501](../src/ArnZeroConf.cpp#L487): after a successful `DNSServiceRegister()` the state is Registering with `_sdRef` and `_notifier`. If the callback then reports an error (e.g. name conflict with `noAutoRename`), it only sets the state to None. `releaseService()` and the destructor skip the release for state None, so the service ref and the socket notifier leak. A new `registerService()` overwrites `_sdRef` and creates a second notifier.
+**Fix:** in the error branch of the callback, release (`delete _notifier`, `DNSServiceRefDeallocate`), or let `releaseService()` check `_sdRef` instead of the state. **Verdict:** Confirmed.
+
+#### Nits
+- **N1** [src/ArnXStringMap.cpp:60-94](../src/ArnXStringMap.cpp#L60): the copy constructor and `operator=` copy keys, values and size, but not `_options` (Frame, NullTilde, RepeatLen, AnyKey). A copy then encodes with default options. Copy `_options` too. (Also `_hasBinCode` is uninitialized in a copy, but it is set before use.)
+- **N2** [src/ArnRpc.cpp:1237-1255](../src/ArnRpc.cpp#L1237): `if (time == "off") {...}` is followed by `if (time == "off1")` instead of `else if`, so `off` ends in the final `else` and emits `heartBeatReceived()` (and may set heartbeat ok).
+- **N3** [src/ArnServer.cpp:293-297](../src/ArnServer.cpp#L293): each successful `start()` connects `newConnection()` again. After a stop/start, each connection runs `tcpConnection()` twice and the second logs "Server socket is null". Use `Qt::UniqueConnection` or connect in the constructor.
+- **N4** [src/ArnPipe.cpp:73-76](../src/ArnPipe.cpp#L73): the protected `ArnPipe( ArnPipePrivate&, QObject*)` constructor doesn't call `init()`, so a derived pipe is not in pipe mode. No user today.
+- **N5** [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677), [:1429](../src/ArnRpc.cpp#L1429): the `Arn::debugRPC` lines use `d->_pipe->path()`. `pipeInput()` is a queued slot and can run after the pipe is gone (null `_pipe`). Debug builds only.
+
+### Suggested order (Review 3)
+1. **M21, L18, L19, L20**: small guards, remote or UB; add tests (named-arg call with unregistered type, fake server rounds and `Rls`).
+2. **M20**: done, Write implies Read.
+3. **M22, L21**: value conversion fixes, with item tests.
+4. **M23, L22, L23, L28, L29**: lifetime and connection cleanup.
+5. **L24, L25, L26, L27** and the nits.
 
 ---
 

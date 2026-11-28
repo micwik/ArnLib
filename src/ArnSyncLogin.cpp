@@ -59,6 +59,8 @@ void  ArnSyncLogin::addAccess( const QString& userName, const QString& password,
     accessSlot.userName = userName;
     accessSlot.pwHash   = isPwHash( password) ? password : passwordHash( password);
     accessSlot.allow    = allow;
+    if (allow.is( allow.Write))
+        accessSlot.allow.set( allow.Read);  // Write implies Read, synced objects send values back
 
     _accessTab.insert( userName, accessSlot);
 }

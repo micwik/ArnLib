@@ -285,7 +285,7 @@ public:
         None       = 0x00,
         //! Read from Arn Objects
         Read       = 0x01,
-        //! Write to Arn Objects
+        //! Write to Arn Objects, implies Read at ArnServer::addAccess()
         Write      = 0x02,
         //! Create Arn Objects
         Create     = 0x04,
