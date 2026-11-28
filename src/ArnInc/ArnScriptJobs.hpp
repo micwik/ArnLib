@@ -155,7 +155,7 @@ signals:
 //! \endcond
 
 
-/*! TODO: Add destructor that deletes jobs in _jobSlots
+/*! The destructor stops and deletes the preemptive job threads, cooperative jobs are children
  */
 class ARNLIBSHARED_EXPORT ArnScriptJobs : public QObject
 {
@@ -170,6 +170,7 @@ public:
         MQ_DECLARE_ENUM( Type)
     };
     explicit ArnScriptJobs( QObject* parent = arnNullptr);
+    ~ArnScriptJobs();
 
     //! Add a job
     /*! \param[in] jobConfig is the job to add

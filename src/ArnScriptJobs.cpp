@@ -30,6 +30,8 @@
 //
 
 #include "ArnInc/ArnScriptJobs.hpp"
+#include "ArnInc/ArnM.hpp"
+#include <QCoreApplication>
 #include <QTimer>
 #include <QMutexLocker>
 #include <QDebug>
@@ -47,6 +49,7 @@ ArnScriptJobThread::ArnScriptJobThread( ArnScriptJobControl* jobConfig, ArnScrip
 ArnScriptJobThread::~ArnScriptJobThread()
 {
     // qDebug() << "ArnScriptThread wait for destroy";
+    quit();  // Stop the event loop (exec) before waiting for the thread to end
     wait();
     // qDebug() << "ArnScriptThread destroyed";
 }
@@ -82,6 +85,8 @@ ArnScriptJobSingle::ArnScriptJobSingle( ArnScriptJobControl* jobConfig, ArnScrip
 
 ArnScriptJobSingle::~ArnScriptJobSingle()
 {
+    if (_job)  // The watchdog is in the watchdog thread, not deleted with the job
+        _watchdogThread->removeWatchdog( _job->watchdog());
 }
 
 
@@ -313,6 +318,28 @@ ArnScriptJobs::ArnScriptJobs( QObject* parent) :
     _type           = _type.Null;
     _jobFactory     = arnNullptr;
     _watchdogThread = arnNullptr;
+}
+
+
+ArnScriptJobs::~ArnScriptJobs()
+{
+    //// Stop preemptive job threads before the children (watchdog thread, job configs) are deleted
+    QObject*  arnMain  = &ArnM::instance();
+    bool  isArnMainThread = QThread::currentThread() == arnMain->thread();
+    for (int i = 0; i < _jobSlots.size(); ++i) {
+        JobSlot&  jobSlot = _jobSlots[i];
+        if (!jobSlot.thread)  continue;
+
+        jobSlot.thread->quit();
+        //// A job thread can wait for the Arn main thread (e.g. script arn.setIntNum() by path),
+        //// serve only those calls while waiting, to avoid a deadlock
+        while (!jobSlot.thread->wait( 10)) {
+            if (isArnMainThread)
+                QCoreApplication::sendPostedEvents( arnMain, QEvent::MetaCall);
+        }
+        delete jobSlot.thread;
+        jobSlot.thread = arnNullptr;
+    }
 }
 
 

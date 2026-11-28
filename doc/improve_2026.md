@@ -678,7 +678,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **M20** A client with Write but no Read privilege can read any value and list children through `sync` (and monitor) – [src/ArnSync.cpp:1439](../src/ArnSync.cpp#L1439)
 - [x] **M21** ArnRpc named-arg call: a missing parameter of an unregistered type is passed as a null pointer, giving a remote crash – [src/ArnRpc.cpp:986](../src/ArnRpc.cpp#L986)
 - [x] **M22** With ignoreSameValue, `setValue(int)` on a Real value is dropped when it equals the truncated value (3 on 3.7) – [src/ArnBasicItem.cpp:937](../src/ArnBasicItem.cpp#L937)
-- [ ] **M23** Preemptive ArnScriptJobs: job threads are never stopped or deleted and keep using the deleted watchdog thread – [src/ArnScriptJobs.cpp:378](../src/ArnScriptJobs.cpp#L378)
+- [x] **M23** Preemptive ArnScriptJobs: job threads are never stopped or deleted and keep using the deleted watchdog thread – [src/ArnScriptJobs.cpp:378](../src/ArnScriptJobs.cpp#L378)
 
 #### Low
 - [ ] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
@@ -733,6 +733,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** deleting a started preemptive `ArnScriptJobs` deletes its child `_watchdogThread`, but the job threads keep running. A later script change in one of them calls `_watchdogThread->removeWatchdog()`/`addWatchdog()` on freed memory. At application exit the threads are still running. Leak in any case.
 **Fix:** add `~ArnScriptJobs()`: for each slot with a thread, `quit()`, `wait()`, `delete`. Also call `quit()` in `~ArnScriptJobThread()` before `wait()`, as in the watchdog thread.
 **Verdict:** Plausible (needs deleting a preemptive `ArnScriptJobs` before exit).
+**Done:** new `~ArnScriptJobs()` stops and deletes the job threads before the children. While it waits, it serves the queued calls to `ArnM` (a script `arn.setIntNum()` by path waits for the main thread, so a plain `wait()` deadlocked). `~ArnScriptJobThread()` calls `quit()` before `wait()`, and `~ArnScriptJobSingle()` removes its job's watchdog from the watchdog thread (it was left with a pointer to the deleted JS engine). Not covered: a preemptive script stuck in an endless loop with watchdog 0 blocks the `wait()`.
 
 #### L18 – Uninitialized `isNew` in ArnMonitor
 [src/ArnMonitor.cpp:161-165](../src/ArnMonitor.cpp#L161): `bool isNew;` is only written by `ArnSync::newNetItem()` on success ([src/ArnSync.cpp:450-465](../src/ArnSync.cpp#L450)). When the client has no Read/Write right and the path isn't free, or the open fails, it returns null without touching `isNew`. Then `if (isNew)` reads an uninitialized value (UB) and sends `MonitorStart` or `MonitorReStart` at random, for a monitor with no net item.

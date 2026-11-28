@@ -1,13 +1,17 @@
-// ArnLib function test helper: runs one ArnM life case in this fresh process.
-// Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot
+// ArnLib function test helper: runs one case in this fresh process.
+// Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot  (ArnM life)
+//                                  | preemDelete | preemExit                    (script jobs)
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
 
 #include <ArnInc/ArnM.hpp>
 #include <ArnInc/ArnError.hpp>
 #include <ArnInc/ArnLib.hpp>
+#include <ArnInc/ArnScriptJob.hpp>
+#include <ArnInc/ArnScriptJobs.hpp>
 #include <QCoreApplication>
 #include <QThread>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QAtomicInt>
 #include <cstdio>
 
@@ -43,6 +47,68 @@ static void  ftReportLater( QCoreApplication& app, const char* valuePath)
         ftOut("legal",          ArnM::exist( ftLegalPath));
         app.quit();
     });
+}
+
+
+//// Job factory without extensions
+class FtJobFactory : public ArnScriptJobFactory
+{
+public:
+    virtual bool  installExtension( const QString& id, ARN_JSENGINE& engine,
+                                    const ArnScriptJobControl* jobControl = arnNullptr)
+    {
+        Q_UNUSED(id)  Q_UNUSED(engine)  Q_UNUSED(jobControl)
+        return false;
+    }
+};
+
+//// Add a job counting at path, arn.setIntNum() by path waits for the main thread at each step
+static void  ftAddCountJob( ArnScriptJobs& jobs, const QString& path)
+{
+    ArnScriptJobControl*  ctrl = new ArnScriptJobControl( &jobs);
+    ctrl->setName("FtCountJob");
+    ctrl->setScript(
+        "var n = 0;"
+        "function jobInit() {}"
+        "function jobEnter() {"
+        "  n++;"
+        "  arn.setIntNum('" + path.toUtf8() + "', n);"
+        "  job.yield();"
+        "}"
+        "function jobLeave() {}");
+    jobs.addJob( ctrl);
+}
+
+//// Run the events until the value at path is at least minValue, return true if reached
+static bool  ftWaitValue( const QString& path, int minValue, int timeoutMs)
+{
+    QElapsedTimer  timer;
+    timer.start();
+    while (ArnM::valueInt( path) < minValue) {
+        if (timer.elapsed() > timeoutMs)  return false;
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 10);
+        QThread::msleep(1);
+    }
+    return true;
+}
+
+//// Run the events for ms
+static void  ftRunEvents( int ms)
+{
+    QElapsedTimer  timer;
+    timer.start();
+    while (timer.elapsed() < ms) {
+        QCoreApplication::processEvents( QEventLoop::AllEvents, 10);
+        QThread::msleep(1);
+    }
+}
+
+//// Report if the counting job has stopped, the value doesn't change for a while
+static void  ftReportStopped( const QString& path)
+{
+    int  n = ArnM::valueInt( path);
+    ftRunEvents( 300);
+    ftOut("stopped", ArnM::valueInt( path) == n);
 }
 
 
@@ -108,6 +174,50 @@ int  main( int argc, char* argv[])
             });
         });
         return app.exec();
+    }
+
+    if (mode == "preemDelete") {  // M23: delete started preemptive jobs, the job thread stops
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        const QString  path = "/ft/pd/n";
+        FtJobFactory  factory;
+        ArnScriptJobs*  jobs = new ArnScriptJobs;
+        jobs->setFactory( &factory);
+        ftAddCountJob( *jobs, path);
+        jobs->start( ArnScriptJobs::Type::Preemptive);
+        ftOut("running", ftWaitValue( path, 10, 5000));
+
+        QElapsedTimer  timer;
+        timer.start();
+        delete jobs;
+        ftOut("deleteMs", int( timer.elapsed()));
+        ftReportStopped( path);
+        return 0;
+    }
+
+    if (mode == "preemExit") {  // M23: app quits with preemptive jobs running, owner deleted after
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        const QString  path = "/ft/pe/n";
+        FtJobFactory  factory;
+        int  ret;
+        {
+            QObject  owner;
+            ArnScriptJobs*  jobs = new ArnScriptJobs( &owner);
+            jobs->setFactory( &factory);
+            ftAddCountJob( *jobs, path);
+            jobs->start( ArnScriptJobs::Type::Preemptive);
+            QTimer  poll;
+            QObject::connect( &poll, &QTimer::timeout, &app, [&app, path]() {
+                if (ArnM::valueInt( path) < 10)  return;
+                ftOut("running", 1);
+                app.quit();  // Job is still running
+            });
+            poll.start( 10);
+            ret = app.exec();
+        }  // Jobs deleted with owner, no event loop running
+        ftReportStopped( path);
+        return ret;
     }
 
     std::fprintf( stderr, "Unknown mode: %s\n", mode.constData());

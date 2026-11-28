@@ -64,6 +64,7 @@ SOURCES += ArnTestAll.cpp \
     $$FT1/ArnFTest1.cpp \
     $$FT1/FtArnM.cpp \
     $$FT1/FtSslNoRes.cpp \
+    $$FT1/FtScriptJobs.cpp \
     ../common/UtestPeek.cpp
 
 HEADERS += \

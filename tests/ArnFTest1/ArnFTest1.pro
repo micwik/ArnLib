@@ -30,7 +30,8 @@ ArnLibCompile {
 
 SOURCES += ArnFTest1.cpp \
     FtArnM.cpp \
-    FtSslNoRes.cpp
+    FtSslNoRes.cpp \
+    FtScriptJobs.cpp
 
 HEADERS += \
     ../common/UtestCommon.hpp

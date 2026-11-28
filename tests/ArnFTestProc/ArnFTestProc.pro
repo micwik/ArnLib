@@ -1,5 +1,5 @@
-# ArnLib function test helper: runs one ArnM life case per process, used by ArnFTest1.
-# Needs only Qt.
+# ArnLib function test helper: runs one case per process (ArnM life, preemptive script jobs),
+# used by ArnFTest1. Needs only Qt (script jobs use Qt Qml).
 
 CONFIG += ArnLibCompile
 
@@ -15,6 +15,8 @@ QMAKE_CXXFLAGS_WARN_ON = -Wall -Wno-deprecated-declarations -Wno-deprecated-copy
 
 ArnLibCompile {
     ARN += core
+    ARN += client  # Needed by the script part
+    ARN += scriptjs
     include(../../src/ArnLib.pri)
     INCLUDEPATH += $$PWD/../../src
 } else {
