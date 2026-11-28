@@ -472,6 +472,31 @@ QString  makeHostWithInfo( const QString& host, const QString& info);
  */
 QString  hostFromHostWithInfo( const QString& hostWithInfo);
 
+//! Convert a real to an integer, truncated toward zero and clamped to the int range
+/*! Example: 3.7 ==> 3, -2.5 ==> -2, 1e30 ==> INT_MAX, NaN ==> 0 (isOk = false)
+ *  \param[in] real
+ *  \param[out] isOk if not null, false when _real_ is NaN, otherwise true
+ *  \return The integer value, 0 when not ok
+ */
+int  realToInt( ARNREAL real, bool* isOk = arnNullptr);
+
+//! Convert a text to an integer, a real number text is truncated as for a real value
+/*! An integer text is converted as by QByteArray::toInt(), never via a double.
+ *  Other text is tried as a real number (e.g. "3.7" or "1.5e-05" from the net), converted
+ *  as by realToInt().
+ *
+ *  Example: "42" ==> 42, "3.7" ==> 3, "-2.5" ==> -2, "1e30" ==> INT_MAX, "abc" ==> 0, "nan" ==> 0
+ *  \param[in] txt
+ *  \param[out] isOk if not null, true when _txt_ is an integer or a real number, otherwise false
+ *  \return The integer value, 0 when not ok
+ */
+int  textToInt( const QByteArray& txt, bool* isOk = arnNullptr);
+
+//! Convert a text to an integer, a real number text is truncated as for a real value
+/*! \see textToInt( const QByteArray&, bool*)
+ */
+int  textToInt( const QString& txt, bool* isOk = arnNullptr);
+
 //! \deprecated Compare with arnNullptr instead.
 Q_DECL_DEPRECATED bool  isNullPtr( const void* ptr);
 

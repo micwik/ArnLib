@@ -26,6 +26,10 @@ private slots:
     void  testPathTwinProvider();
     void  testUuidPath();
     void  testHostWithInfo();
+    void  testRealToInt_data();
+    void  testRealToInt();
+    void  testTextToInt_data();
+    void  testTextToInt();
     void  testMath();
     void  testXStringMapEdit();
     void  testXStringMapLookup();
@@ -171,6 +175,77 @@ void  UtBase::testHostWithInfo()
     QCOMPARE( Arn::makeHostWithInfo("host", "host"), QString("host"));
     QCOMPARE( Arn::hostFromHostWithInfo("host  [info]"), QString("host"));
     QCOMPARE( Arn::hostFromHostWithInfo("host"), QString("host"));
+}
+
+
+void  UtBase::testRealToInt_data()
+{
+    const int  iMax = std::numeric_limits<int>::max();
+    const int  iMin = std::numeric_limits<int>::min();
+    const ARNREAL  inf = std::numeric_limits<ARNREAL>::infinity();
+    QTest::addColumn<ARNREAL>("real");
+    QTest::addColumn<int>("value");
+    QTest::addColumn<bool>("isOk");
+    QTest::newRow("real")    << ARNREAL( 3.7)   << 3    << true;
+    QTest::newRow("negReal") << ARNREAL( -2.5)  << -2   << true;
+    QTest::newRow("zero")    << ARNREAL( 0.0)   << 0    << true;
+    QTest::newRow("big")     << ARNREAL( 1e30)  << iMax << true;
+    QTest::newRow("negBig")  << ARNREAL( -1e30) << iMin << true;
+    QTest::newRow("inf")     << inf             << iMax << true;
+    QTest::newRow("negInf")  << -inf            << iMin << true;
+    QTest::newRow("nan")     << std::numeric_limits<ARNREAL>::quiet_NaN() << 0 << false;
+}
+
+
+//// L21: real truncated toward zero and clamped to the int range, NaN not ok
+void  UtBase::testRealToInt()
+{
+    QFETCH( ARNREAL, real);
+    QFETCH( int, value);
+    QFETCH( bool, isOk);
+
+    bool  ok = !isOk;
+    QCOMPARE( Arn::realToInt( real, &ok), value);
+    QCOMPARE( ok, isOk);
+    QCOMPARE( Arn::realToInt( real), value);  // No isOk
+}
+
+
+void  UtBase::testTextToInt_data()
+{
+    QTest::addColumn<QByteArray>("txt");
+    QTest::addColumn<int>("value");
+    QTest::addColumn<bool>("isOk");
+    QTest::newRow("int")       << QByteArray("42")       << 42 << true;
+    QTest::newRow("negInt")    << QByteArray("-7")       << -7 << true;
+    QTest::newRow("intMax")    << QByteArray("2147483647") << std::numeric_limits<int>::max() << true;
+    QTest::newRow("real")      << QByteArray("3.7")      << 3  << true;
+    QTest::newRow("negReal")   << QByteArray("-2.5")     << -2 << true;
+    QTest::newRow("exp")       << QByteArray("1e3")      << 1000 << true;
+    QTest::newRow("smallExp")  << QByteArray("1.5e-05")  << 0  << true;
+    QTest::newRow("big")       << QByteArray("1e30")     << std::numeric_limits<int>::max() << true;
+    QTest::newRow("negBig")    << QByteArray("-1e30")    << std::numeric_limits<int>::min() << true;
+    QTest::newRow("nan")       << QByteArray("nan")      << 0  << false;
+    QTest::newRow("inf")       << QByteArray("inf")      << std::numeric_limits<int>::max() << true;
+    QTest::newRow("text")      << QByteArray("abc")      << 0  << false;
+    QTest::newRow("empty")     << QByteArray("")         << 0  << false;
+}
+
+
+//// L21: integer text as is, real text truncated and clamped, same for QByteArray and QString
+void  UtBase::testTextToInt()
+{
+    QFETCH( QByteArray, txt);
+    QFETCH( int, value);
+    QFETCH( bool, isOk);
+
+    bool  ok = !isOk;
+    QCOMPARE( Arn::textToInt( txt, &ok), value);
+    QCOMPARE( ok, isOk);
+    ok = !isOk;
+    QCOMPARE( Arn::textToInt( QString::fromLatin1( txt), &ok), value);
+    QCOMPARE( ok, isOk);
+    QCOMPARE( Arn::textToInt( txt), value);  // No isOk
 }
 
 

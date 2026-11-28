@@ -126,16 +126,18 @@ void  ArnLink::needInt( bool* isOk)
         bool  isOk2 = true;  // Default
         switch (_type) {
         case Arn::DataType::Real:
-            _val->valueInt = int( _val->valueReal);
+            _val->valueInt = Arn::realToInt( _val->valueReal, &isOk2);
             break;
-        case Arn::DataType::String:
-            _val->valueInt = _val->valueString.toInt( &isOk2);
+        case Arn::DataType::String:  // E.g. from the net, also real text "3.7"
+            _val->valueInt = Arn::textToInt( _val->valueString, &isOk2);
             break;
         case Arn::DataType::ByteArray:
-            _val->valueInt = _val->valueByteArray.toInt( &isOk2);
+            _val->valueInt = Arn::textToInt( _val->valueByteArray, &isOk2);
             break;
         case Arn::DataType::Variant:
             _val->valueInt = _val->valueVariant.toInt( &isOk2);
+            if (!isOk2)  // E.g. real text
+                _val->valueInt = Arn::textToInt( _val->valueVariant.toString(), &isOk2);
             break;
         default:
             _val->valueInt = 0;

@@ -82,6 +82,7 @@ private slots:
     void  testStaleEventsOfClosedItem();
     void  testItemVariantSignalInit();
     void  testPipeAddRealPrecision();
+    void  testTextRealToInt();
 };
 
 
@@ -879,6 +880,48 @@ void  UtItem::testPipeAddRealPrecision()
 #else
     QVERIFY2( qAbs( last.toDouble() - 1.0 / 3) < 1e-12, qPrintable( last));
 #endif
+}
+
+//// L21: real text (e.g. from the net) to int is truncated as for a Real, also on a threaded pipe
+void  UtItem::testTextRealToInt()
+{
+    ArnItem  a("/ut/item/textInt/v");
+    ArnItem  rd("/ut/item/textInt/v");
+    a.setIgnoreSameValue( false);
+
+    a = QString("3.7");
+    QCOMPARE( rd.toInt(), 3);
+    QCOMPARE( rd.toBool(), true);
+    a = QByteArray("-2.5");
+    QCOMPARE( rd.toInt(), -2);
+    a = QString("1e3");
+    QCOMPARE( rd.toInt(), 1000);
+    a = QString("1.5e-05");
+    QCOMPARE( rd.toInt(), 0);
+    a = QString("1e30");
+    QCOMPARE( rd.toInt(), std::numeric_limits<int>::max());
+    a = QString("42");
+    QCOMPARE( rd.toInt(), 42);
+    a = ARNREAL( 1e30);  // Real link, clamped (was an int cast out of range)
+    QCOMPARE( rd.toInt(), std::numeric_limits<int>::max());
+    bool  isOk = true;
+    a = QString("abc");
+    QCOMPARE( rd.toInt( &isOk), 0);
+    QVERIFY( !isOk);
+
+    //// Threaded pipe, the value text comes with the change signal
+    const QString  path = "/ut/item/textInt/pipe";
+    ArnItem  p( path);
+    p.setPipeMode();
+    UtPeek::linkSetThreaded( &p);
+    ArnItem  prov( path + "!");  // Provider side gets the plain side writes
+    UtPeek::linkSetThreaded( &prov);
+    QSignalSpy  spyInt( &prov, SIGNAL(changed(int)));
+    QSignalSpy  spyBool( &prov, SIGNAL(changed(bool)));
+    p = ARNREAL( 3.7);
+    QTRY_VERIFY_WITH_TIMEOUT( (spyInt.count() >= 1) && (spyBool.count() >= 1), 2000);
+    QCOMPARE( spyInt.last().at(0).toInt(), 3);
+    QCOMPARE( spyBool.last().at(0).toBool(), true);
 }
 
 QObject*  newUtItem()  { return new UtItem; }

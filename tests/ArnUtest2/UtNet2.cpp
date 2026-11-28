@@ -106,6 +106,7 @@ private slots:
     void  testBiDirNet();
     void  testMonitorNet();
     void  testMonitorNoAccess();
+    void  testRealOverNetToInt();
     void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
@@ -557,6 +558,29 @@ void  UtNet2::testMonitorNoAccess()
     QVERIFY( !mon.start( base + "cli/", client));
     QTest::qWait( 300);
     QCOMPARE( spyFound.count(), 0);
+}
+
+
+//// L21: a real sent over the net arrives as text, toInt() and toBool() still give the truncated value
+void  UtNet2::testRealOverNetToInt()
+{
+    const QString  base = "/ut/net2/realint/";
+    setupConnected( base);
+
+    ArnItem  srv( base + "srv/c2s");
+    ArnItem  cli( base + "cli/c2s");
+    cli = ARNREAL( 3.7);
+    QTRY_COMPARE_WITH_TIMEOUT( srv.toString(), QString("3.7"), 3000);
+    QCOMPARE( srv.toInt(), 3);
+    QCOMPARE( srv.toBool(), true);
+
+    ArnItem  cli2( base + "cli/s2c");
+    QTest::qWait( 100);  // Synced before the server write
+    ArnItem  srv2( base + "srv/s2c");
+    srv2 = ARNREAL( -2.5);
+    QTRY_COMPARE_WITH_TIMEOUT( cli2.toString(), QString("-2.5"), 3000);
+    QCOMPARE( cli2.toInt(), -2);
+    QCOMPARE( cli2.toBool(), true);
 }
 
 

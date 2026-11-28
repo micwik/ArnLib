@@ -472,7 +472,7 @@ void  ArnItem::itemUpdated( const ArnLinkHandle& handleData, const QByteArray* v
             emit changed();
         }
         if (d->_emitChangedInt) {
-            emit changed( int( value->toInt()));
+            emit changed( Arn::textToInt( *value));
         }
         if (d->_emitChangedReal) {
 #if defined( ARNREAL_FLOAT)
@@ -482,7 +482,7 @@ void  ArnItem::itemUpdated( const ArnLinkHandle& handleData, const QByteArray* v
 #endif
         }
         if (d->_emitChangedBool) {
-            emit changed( bool( value->toInt() != 0));
+            emit changed( bool( Arn::textToInt( *value) != 0));
         }
         if (d->_emitChangedString) {
             emit changed( QString::fromUtf8( value->constData(), value->size()));

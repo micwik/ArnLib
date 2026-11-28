@@ -684,7 +684,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
 - [x] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
 - [x] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
-- [ ] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
+- [x] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
 - [ ] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
 - [ ] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
 - [ ] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
@@ -753,6 +753,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L21 – Threaded pipe numeric signals for a real value
 [src/ArnItem.cpp:470-486](../src/ArnItem.cpp#L470): for a threaded pipe the value arrives as text and `changed(int)` uses `value->toInt()`, `changed(bool)` `value->toInt() != 0`. For "3.7" `QByteArray::toInt()` fails, so they give 0 / false. The non-threaded path (`doItemUpdate()`) gives 3 / true through `ArnLink::toInt()`. The same pipe behaves differently depending on threading.
 **Fix:** fall back to `int( value->toDouble())` when `toInt()` fails (same in `changed(bool)`). **Verdict:** Confirmed.
+**Done:** wider than the threaded pipe: a value from the net is stored as text, so a real 3.7 gave `toInt()` 0 and `toBool()` false on the peer (local text too). New general `Arn::textToInt()` (QByteArray and QString, in `Arn.hpp`) tries `toInt()` first and then real text, truncated as for a Real link and clamped to the int range; integer text never goes via double. Used by `ArnLink::needInt()` (String, ByteArray, Variant) and the threaded pipe signals. Also new `Arn::realToInt()` (truncated, clamped, NaN gives 0 and not ok), used by `textToInt()` and for a Real link in `needInt()`, which was a plain `int()` cast (UB out of range or NaN).
 
 #### L22 – Old RPC pipe stays connected after `setPipe()`
 [src/ArnRpc.cpp:262-278](../src/ArnRpc.cpp#L262), [`destroyPipe()` :1425](../src/ArnRpc.cpp#L1425): `setPipe()` (also from `open()`) only calls `deleteLater()` on the old pipe. Until the event loop deletes it, the old pipe is still open and connected:

@@ -34,6 +34,8 @@
 #include "ArnInc/ArnCompat.hpp"
 #include <QUuid>
 #include <QStringList>
+#include <QtNumeric>
+#include <limits>
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 10, 0)
   #include <QRandomGenerator>
 #endif
@@ -247,6 +249,56 @@ QString  hostFromHostWithInfo( const QString& hostWithInfo)
         retVal.resize( pos);
 
     return retVal;
+}
+
+
+//// Truncated toward zero and clamped to the int range, NaN gives 0 and not ok
+static int  realToIntD( double real, bool* isOk)
+{
+    bool  isNan = qIsNaN( real);
+    if (isOk)
+        *isOk = !isNan;
+    if (isNan)
+        return 0;
+    if (real >= double( std::numeric_limits<int>::max()))
+        return std::numeric_limits<int>::max();
+    if (real <= double( std::numeric_limits<int>::min()))
+        return std::numeric_limits<int>::min();
+    return int( real);
+}
+
+
+int  realToInt( ARNREAL real, bool* isOk)
+{
+    return realToIntD( double( real), isOk);
+}
+
+
+//// Integer text, else real text as realToInt() (T is QByteArray or QString)
+template <typename T>
+static int  textToIntT( const T& txt, bool* isOk)
+{
+    bool  isOk2;
+    int  retVal = txt.toInt( &isOk2);
+    if (!isOk2) {  // Not integer text, try real text (as double, no float rounding of the text)
+        double  real = txt.toDouble( &isOk2);
+        retVal = isOk2 ? realToIntD( real, &isOk2) : 0;
+    }
+    if (isOk)
+        *isOk = isOk2;
+    return retVal;
+}
+
+
+int  textToInt( const QByteArray& txt, bool* isOk)
+{
+    return textToIntT( txt, isOk);
+}
+
+
+int  textToInt( const QString& txt, bool* isOk)
+{
+    return textToIntT( txt, isOk);
 }
 
 
