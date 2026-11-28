@@ -61,6 +61,8 @@ XStringMap::XStringMap( const XStringMap& other)
     : _keyList( other._keyList)
     , _valList( other._valList)
     , _size(    other._size)
+    , _options( other._options)  // Same encoding as the original
+    , _hasBinCode( other._hasBinCode)
 {
 }
 
@@ -89,6 +91,8 @@ XStringMap&  XStringMap::operator=( const XStringMap& other)
     _keyList = other._keyList;
     _valList = other._valList;
     _size    = other._size;
+    _options = other._options;  // Same encoding as the original
+    _hasBinCode = other._hasBinCode;
 
     return *this;
 }

@@ -35,6 +35,7 @@ private slots:
     void  testXStringMapLookup();
     void  testXStringMapEnum();
     void  testXStringMapConvert();
+    void  testXStringMapCopyOptions();
     void  testLinkHandle();
     void  testEnumTexts();
 };
@@ -418,6 +419,29 @@ void  UtBase::testXStringMapConvert()
         c.stringDecode( decoded, coded);
         QCOMPARE( decoded, src);
     }
+}
+
+
+//// N1: a copy keeps the options, so it encodes the same
+void  UtBase::testXStringMapCopyOptions()
+{
+    const int  opt = int( XStringMap::Options::NullTilde) | int( XStringMap::Options::RepeatLen)
+                   | int( XStringMap::Options::Frame);
+    XStringMap  a;
+    a.setOptions( XStringMap::Options::fromInt( opt));
+    a.add("k", "").add("r", "aaaaaaaaaaaaaaaaaaaa").add("x", "y");  // Null value and repeats are coded by options
+
+    XStringMap  plain;  // Same entries, default options
+    plain.add("k", "").add("r", "aaaaaaaaaaaaaaaaaaaa").add("x", "y");
+    QVERIFY( a.toXString() != plain.toXString());  // The options matter for the encoding
+
+    XStringMap  b( a);
+    XStringMap  c;
+    c = a;
+    QCOMPARE( b.options().toInt(), opt);
+    QCOMPARE( c.options().toInt(), opt);
+    QCOMPARE( b.toXString(), a.toXString());
+    QCOMPARE( c.toXString(), a.toXString());
 }
 
 
