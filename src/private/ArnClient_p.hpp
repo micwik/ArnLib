@@ -82,6 +82,7 @@ private:
     bool  _wasContact;
     bool  _wasConnect;
     bool  _isClosed;
+    bool  _isOwnAbort;  // Aborting the old connection at a new connect, its disconnect must not reconnect
 };
 
 #endif // ARNCLIENT_P_HPP

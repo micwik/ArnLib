@@ -830,7 +830,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **H10** A folder named with a trailing `!` (e.g. `/x!/`) becomes a provider without a twin: `ref()` / `deref()` dereference a null value link (crash) – [src/ArnLink.cpp:69](../src/ArnLink.cpp#L69) – fixed
 
 #### Medium
-- [ ] **M24** `ArnClient` reconnect re-enters itself when a connected socket is aborted: with auto connect the connection is torn down and remade every retry time, with a host list the wrong host is used – [src/ArnClient.cpp:1193](../src/ArnClient.cpp#L1193)
+- [x] **M24** `ArnClient` reconnect re-enters itself when a connected socket is aborted: with auto connect the connection is torn down and remade every retry time, with a host list the wrong host is used – [src/ArnClient.cpp:1193](../src/ArnClient.cpp#L1193) – fixed
 
 #### Low
 - [ ] **L30** Host list: the queued `doTcpError(int)` acts on the next connection attempt, emits a stale error and skips a host – [src/ArnClient.cpp:945](../src/ArnClient.cpp#L945)
@@ -866,6 +866,7 @@ The same timer loop happens when the application connects while a retry timer is
 **Impact:** endless reconnect cycle (all synced items are re-synced each time), or a connection to a lower priority host reported as another. Triggers: `connectToArn()` / `connectToArnList()` on a connected client, and the ArnDiscoverConnector "Request = Start_connect" value (`doClientConnectRequest()`), which is meant to be used while connected. Local API use, no remote input.
 **Fix:** in `doConnectArnLogic()`, stop `_connectTimer` and suppress the reconnect for the own abort (a flag checked in `doTcpDisconnected()` / `reConnectArn()`, or set `_connectStat` to Connecting before `abort()` and emit Disconnected explicitly). Also stop `_connectTimer` in `doTcpConnected()`. Add a test: auto connect, connect, call `connectToArn()` again, check that the connection stays up for more than `retryTime`.
 **Verdict:** Confirmed (code path).
+**Done:** `doConnectArnLogic()` stops `_connectTimer` and marks its own `abort()` (`_isOwnAbort`), so `reConnectArn()` ignores the disconnect of the replaced connection (Disconnected and `tcpDisConnected()` are still emitted for it). `doTcpConnected()` also stops `_connectTimer`. Test `UtNet2::testReconnectWhileConnected` (ArnUtest2): single host with auto connect (before the fix 4 sessions instead of 2 within 2.5 s) and a host list with 2 servers (before the fix the client never got back to Connected).
 
 #### L30 – Stale socket error in host list mode
 [src/ArnClient.cpp:939-975](../src/ArnClient.cpp#L939): when the server closes, Qt emits `errorOccurred(RemoteHostClosedError)` before `disconnected()`. `doTcpError()` only queues `doTcpError(int)`. Then `doTcpDisconnected()` runs, and in list mode its `reConnectArn()` starts the next host (state Connecting). The queued call then sees Connecting (not Disconnected), sets Error, emits `tcpError()` with the old error text and `connectionStatusChanged(Error)`, and its `reConnectArn()` aborts the attempt just started and moves on, so one host in the list is skipped. Single host mode is not affected (the queued call sees Disconnected).

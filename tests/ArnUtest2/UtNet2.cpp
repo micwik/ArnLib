@@ -113,6 +113,8 @@ private slots:
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
     void  testMountPointPrefix();
+    void  testReconnectWhileConnected_data();
+    void  testReconnectWhileConnected();
 };
 
 
@@ -714,6 +716,63 @@ void  UtNet2::testMountPointPrefix()
     QVERIFY( QMetaObject::invokeMethod( &c, "onCommandDelete", Q_ARG( QString, base + "srv/a/w")));
     QVERIFY( !ArnM::exist( base + "cli/a/w"));
     QVERIFY( c.removeMountPoint( base + "cli/a"));
+}
+
+
+void  UtNet2::testReconnectWhileConnected_data()
+{
+    QTest::addColumn<bool>("useList");
+    QTest::newRow("single") << false;
+    QTest::newRow("list")   << true;
+}
+
+
+//// M24: connect again while connected replaces the connection once, no reconnect loop or wrong host
+void  UtNet2::testReconnectWhileConnected()
+{
+    QFETCH( bool, useList);
+
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    int  nSessA = 0;
+    connect( server, &ArnServer::newSession, this, [&nSessA]() { ++nSessA; });
+    ArnServer  serverB( ArnServer::Type::NetSync);
+    serverB.setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+    serverB.start( 0, QHostAddress::LocalHost);
+    int  nSessB = 0;
+    connect( &serverB, &ArnServer::newSession, this, [&nSessB]() { ++nSessB; });
+
+    newClient();
+    if (useList) {
+        client->addToArnList("127.0.0.1", quint16( server->port()), 1);
+        client->addToArnList("127.0.0.1", quint16( serverB.port()), 2);
+        client->connectToArnList();
+    }
+    else {
+        client->setAutoConnect( true, 1);
+        connectClient();
+    }
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QCOMPARE( nSessA, 1);
+
+    stats.clear();
+    if (useList)
+        client->connectToArnList();
+    else
+        connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    if (!useList)
+        QTest::qWait( 2500);  // More than 2 retry times, no more reconnects
+
+    QVERIFY( isConnected());
+    QCOMPARE( nSessA, 2);  // Initial and the one new connect
+    QCOMPARE( nSessB, 0);  // Lower prio host not used
+    if (useList)
+        QCOMPARE( client->curPrio(), 1);
+
+    client->close();
+    delete client;  client = nullptr;
+    QTest::qWait( 50);
 }
 
 

@@ -126,6 +126,7 @@ ArnClientPrivate::ArnClientPrivate()
     _isAutoConnect   = false;
     _isValidCredent  = false;
     _isClosed        = true;
+    _isOwnAbort      = false;
     _receiveTimeout  = 10;
     _recTimeoutCount = 0;
     _retryTime       = 2;
@@ -1010,6 +1011,7 @@ void  ArnClient::reConnectArn()
 
     // qDebug() << " reConnectArn";
     if (d->_isClosed)  return;  // Closed or being destroyed, no reconnect
+    if (d->_isOwnAbort)  return;  // Old connection aborted by a new connect, that connect goes on
 
     bool wantDelayConnect = true;
     if (d->_nextHost >= 0) {  // Using connection list
@@ -1041,6 +1043,7 @@ void  ArnClient::doTcpConnected()
         return;
     }
 
+    d->_connectTimer->stop();  // Connected, no retry pending
     d->_isReContact = d->_wasContact;
     d->_wasContact  = true;
 
@@ -1160,6 +1163,7 @@ void  ArnClient::doConnectArnLogic()
 {
     Q_D(ArnClient);
 
+    d->_connectTimer->stop();  // This connect replaces any pending retry
     QString  arnHost;
     quint16  port = 0;
     int  curPrio  = -1;
@@ -1190,7 +1194,9 @@ void  ArnClient::doConnectArnLogic()
     if (port == 0)
         port = Arn::defaultTcpPort;
 
+    d->_isOwnAbort = true;  // A connected socket signals disconnected() now, it must not reconnect
     d->_socket->abort();
+    d->_isOwnAbort = false;
     d->_socket->connectToHost( Arn::hostFromHostWithInfo( arnHost), port);
     d->_curConnectAP.addr = arnHost;
     d->_curConnectAP.port = port;
