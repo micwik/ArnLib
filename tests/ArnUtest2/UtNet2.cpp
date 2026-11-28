@@ -43,6 +43,7 @@ class UtNet2 : public QObject
         server->setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
         server->addAccess("rw", "pw", Arn::Allow::All);
         server->addAccess("ro", "pw", Arn::Allow::Read);
+        server->addAccess("none", "pw", Arn::Allow::None);
         connect( server, &ArnServer::newSession, this, [this]() { session = server->getSession(); });
     }
 
@@ -104,6 +105,7 @@ private slots:
     void  testAtomicOpNet();
     void  testBiDirNet();
     void  testMonitorNet();
+    void  testMonitorNoAccess();
     void  testServerDeleteNoDeadlock();
     void  testRegisterClient();
     void  testMountPointAfterDestroy();
@@ -541,6 +543,20 @@ void  UtNet2::testMonitorNet()
     ArnM::destroyLink( base + "srv/old");
     QTRY_COMPARE_WITH_TIMEOUT( spyDel.count(), 1, 3000);
     QCOMPARE( spyDel.at(0).at(0).toString(), QString( base + "cli/old"));
+}
+
+
+//// L18: monitor start fails when the client isn't allowed the path (no net item)
+void  UtNet2::testMonitorNoAccess()
+{
+    const QString  base = "/ut/net2/monna/";
+    ArnM::setValue( base + "srv/old", 1);
+    setupConnected( base, true, "none");
+    ArnMonitor  mon;
+    QSignalSpy  spyFound( &mon, SIGNAL(arnChildFound(QString)));
+    QVERIFY( !mon.start( base + "cli/", client));
+    QTest::qWait( 300);
+    QCOMPARE( spyFound.count(), 0);
 }
 
 

@@ -681,7 +681,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **M23** Preemptive ArnScriptJobs: job threads are never stopped or deleted and keep using the deleted watchdog thread – [src/ArnScriptJobs.cpp:378](../src/ArnScriptJobs.cpp#L378)
 
 #### Low
-- [ ] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
+- [x] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
 - [ ] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
 - [ ] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
 - [ ] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
@@ -738,6 +738,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L18 – Uninitialized `isNew` in ArnMonitor
 [src/ArnMonitor.cpp:161-165](../src/ArnMonitor.cpp#L161): `bool isNew;` is only written by `ArnSync::newNetItem()` on success ([src/ArnSync.cpp:450-465](../src/ArnSync.cpp#L450)). When the client has no Read/Write right and the path isn't free, or the open fails, it returns null without touching `isNew`. Then `if (isNew)` reads an uninitialized value (UB) and sends `MonitorStart` or `MonitorReStart` at random, for a monitor with no net item.
 **Fix:** `bool isNew = false;` and check the returned pointer (log, and return false or stay a local-only monitor). **Verdict:** Confirmed.
+**Done:** `isNew` initialized, and when `newNetItem()` returns null `start()` closes and returns false (the error is already logged).
 
 #### L19 – Unbounded login key rounds on security version 1
 [src/ArnSync.cpp:1258-1262](../src/ArnSync.cpp#L1258), [:1356-1357](../src/ArnSync.cpp#L1356): the client takes `rounds` from login seq 1 when present, and only range checks it (`isRoundsOk`) when `_useSecurityVer >= 2`. In seq 3 it calls `ensureLoginKeyV2()` whenever the reply has `passCh`, also on version 1. A fake server, or a MITM on a version 1 connection, sends `rounds=2000000000` plus `passCh`, and the client's main thread runs 2·10⁹ HMACs (minutes to hours, frozen).

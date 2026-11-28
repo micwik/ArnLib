@@ -158,8 +158,11 @@ bool  ArnMonitor::start( const QString& path, ArnClient* client)
         // No recursion due to no emit of arnItemCreated as this is a folder
         if (!open( d->_monitorPath))  return false;
         // Force an itemNet (if not already exist), as this is a folder
-        bool isNew;
-        d->_arnClient->newNetItem( d->_monitorPath, Arn::ObjectSyncMode::Normal, &isNew);
+        bool  isNew = false;
+        if (!d->_arnClient->newNetItem( d->_monitorPath, Arn::ObjectSyncMode::Normal, &isNew)) {
+            close();  // Error already logged by newNetItem(), e.g. not allowed
+            return false;
+        }
 
         if (Arn::debugMonitor)  qDebug() << "Monitor start: new=" << isNew << " path=" << d->_monitorPath;
         if (isNew) {
