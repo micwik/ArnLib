@@ -685,7 +685,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
 - [x] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
 - [x] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
-- [ ] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
+- [x] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
 - [ ] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
 - [ ] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
 - [ ] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
@@ -761,6 +761,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - If the old link is destroyed in that window, its `arnLinkDestroyed()` runs `destroyPipe()`, which emits `pipeClosed()` and closes the **new** pipe.
 
 **Fix:** `disconnect( d->_pipe, 0, this, 0)` and `close()` the old pipe before `deleteLater()`. In `destroyPipe()`, ignore a sender that is not `d->_pipe`. **Verdict:** Plausible (reopen while traffic or destroy is in progress).
+**Done:** `setPipe()` disconnects and closes the old pipe before `deleteLater()`; `pipeInput()` and `destroyPipe()` ignore a sender that is not the current pipe (an already queued `changed()` is still delivered by Qt). The `destroyPipe()` debug line of N5 is guarded too.
 
 #### L23 – ArnSapi reopen duplicates sender signals
 [src/ArnSapi.cpp:66-86](../src/ArnSapi.cpp#L66), [src/ArnRpc.cpp:429-465](../src/ArnRpc.cpp#L429): every `ArnSapi::open()` calls `addSenderSignals( this, _sendPrefix)`, which adds a new `ArnDynamicSignals` slot and connection per signal. Nothing is removed. After a second `open()` (e.g. to reconnect to another pipe after `pipeClosed()`), each `rq_`/`pv_` signal sends the RPC call twice, three times after a third open, and so on.

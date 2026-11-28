@@ -265,6 +265,8 @@ void  ArnRpc::setPipe( ArnPipe* pipe)
 
     if (d->_pipe) {
         if (Arn::debugRPC)  qDebug() << "Rpc delete pipe: path=" << d->_pipe->path();
+        disconnect( d->_pipe, arnNullptr, this, arnNullptr);  // No more input or destroy from the old pipe
+        d->_pipe->close();
         d->_pipe->deleteLater();
     }
     d->_pipe = pipe;
@@ -673,6 +675,8 @@ bool  ArnRpc::xsmAddArg( XStringMap& xsm, const MQGenericArgument& arg, uint ind
 void  ArnRpc::pipeInput( const QByteArray& data)
 {
     Q_D(ArnRpc);
+
+    if (sender() && (sender() != d->_pipe))  return;  // Queued from an old replaced pipe
 
     if (Arn::debugRPC)  qDebug() << "Rpc pipeInput: path=" << d->_pipe->path()
                                  << " itemId=" << d->_pipe->itemId() << " data=" << data;
@@ -1433,7 +1437,8 @@ void  ArnRpc::destroyPipe()
 {
     Q_D(ArnRpc);
 
-    if (Arn::debugRPC)  qDebug() << "Rpc Destroy pipe: path=" << d->_pipe->path();
+    if (sender() && (sender() != d->_pipe))  return;  // From an old replaced pipe
+    if (Arn::debugRPC)  qDebug() << "Rpc Destroy pipe: path=" << (d->_pipe ? d->_pipe->path() : QString());
     emit pipeClosed();
     setPipe( arnNullptr);
 }

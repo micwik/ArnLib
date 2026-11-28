@@ -115,6 +115,7 @@ private slots:
     void  testRpcBinaryArgs();
     void  testRpcHeartbeat();
     void  testRpcHeartbeatMoveToThread();
+    void  testRpcReopenOldPipe();
 };
 
 
@@ -276,6 +277,40 @@ void  UtRpc::testRpcHeartbeatMoveToThread()
     QVERIFY( !msg.contains("Timers cannot be started"));
 }
 
+
+//// L22: after a reopen the old pipe neither runs calls nor closes the new pipe
+void  UtRpc::testRpcReopenOldPipe()
+{
+    const QString  pathA = "/ut/rpc/reopen/a";
+    const QString  pathB = "/ut/rpc/reopen/b";
+    UtRpcRecv  recv;
+    ArnRpc  rpc;
+    rpc.setMethodPrefix("rpc_");
+    rpc.setReceiver( &recv);
+    rpc.setMode( ArnRpc::Mode::Provider);
+    QSignalSpy  spyClosed( &rpc, SIGNAL(pipeClosed()));
+    QVERIFY( rpc.open( pathA));
+    ArnPipe  reqA;
+    QVERIFY( reqA.open( pathA));
+
+    QVERIFY( rpc.open( pathB));  // Old pipe is deleted later
+    ArnPipe  reqB;
+    QVERIFY( reqB.open( pathB));
+
+    //// Before the old pipe is deleted: a call on it and its link destroyed
+    reqA = rpcCall("test", QList<QPair<QByteArray,QByteArray> >() << arg("int", "1"));
+    ArnM::destroyLink( pathA);
+    QTest::qWait( 200);
+    QCOMPARE( recv.n, 0);  // Call on the old pipe not run
+    QCOMPARE( spyClosed.count(), 0);
+    QVERIFY( rpc.pipe());
+    QCOMPARE( rpc.pipe()->path(), Arn::twinPath( pathB));
+
+    reqB = rpcCall("test", QList<QPair<QByteArray,QByteArray> >() << arg("int", "5"));
+    QTRY_COMPARE_WITH_TIMEOUT( recv.n, 1, 2000);
+    QCOMPARE( recv.args, QVariantList() << 5);
+    ArnM::destroyLink("/ut/rpc/reopen/");
+}
 
 QObject*  newUtRpc()  { return new UtRpc; }
 
