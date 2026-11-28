@@ -1258,7 +1258,7 @@ void  ArnRpc::funcHeartBeat( const XStringMap& xsm)
         d->_timerHeartBeatSend->stop();
         invoke("$heartbeat", MQ_ARG( QString, time, "off1"));
     }
-    if (time == "off1") {  // Remote turn off heart beat function for this direction
+    else if (time == "off1") {  // Remote turn off heart beat function for this direction
         d->_timerHeartBeatSend->stop();
         invoke("$heartbeat", MQ_ARG( QString, time, "0"));
     }

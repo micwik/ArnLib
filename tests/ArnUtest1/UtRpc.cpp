@@ -115,6 +115,7 @@ private slots:
     void  testRpcBinaryArgs();
     void  testRpcHeartbeat();
     void  testRpcHeartbeatMoveToThread();
+    void  testRpcHeartbeatOff();
     void  testRpcReopenOldPipe();
 };
 
@@ -239,6 +240,22 @@ void  UtRpc::testRpcHeartbeat()
     p.rpc.setHeartBeatSend( 1);
     QTRY_VERIFY_WITH_TIMEOUT( p.replies.contains("$heartbeat"), 2500);
     p.rpc.setHeartBeatSend( 0);
+}
+
+
+//// N2: $heartbeat off is not a received heartbeat
+void  UtRpc::testRpcHeartbeatOff()
+{
+    UtRpcPair  p;
+    QVERIFY( p.open("/ut/rpc/hboff/p"));
+    QSignalSpy  spy( &p.rpc, SIGNAL(heartBeatReceived()));
+
+    p.req = QByteArray("$heartbeat off");
+    QTRY_VERIFY_WITH_TIMEOUT( p.replies.contains("off1"), 2000);  // Handled, replied
+    QCOMPARE( spy.count(), 0);
+
+    p.req = QByteArray("$heartbeat 5");  // A real heartbeat still counts
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 2000);
 }
 
 
