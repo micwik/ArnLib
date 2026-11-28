@@ -410,6 +410,7 @@ void  ArnSapiQml::setPipePath( const QString& path)
             _sendPrefix   = _providerPrefix;
         }
         ArnRpc::setMethodPrefix( receivePrefix);
+        ArnRpc::clearSenderSignals();  // New path must not add them again
         ArnRpc::addSenderSignals( ArnRpc::receiver(), _sendPrefix);
 
         QString  arnPath = Arn::changeBasePath("/", ArnQml::arnRootPath(), path);

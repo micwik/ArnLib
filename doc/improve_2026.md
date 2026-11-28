@@ -686,7 +686,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
 - [x] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
 - [x] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
-- [ ] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
+- [x] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
 - [ ] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
 - [ ] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
 - [ ] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
@@ -766,6 +766,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L23 – ArnSapi reopen duplicates sender signals
 [src/ArnSapi.cpp:66-86](../src/ArnSapi.cpp#L66), [src/ArnRpc.cpp:429-465](../src/ArnRpc.cpp#L429): every `ArnSapi::open()` calls `addSenderSignals( this, _sendPrefix)`, which adds a new `ArnDynamicSignals` slot and connection per signal. Nothing is removed. After a second `open()` (e.g. to reconnect to another pipe after `pipeClosed()`), each `rq_`/`pv_` signal sends the RPC call twice, three times after a third open, and so on.
 **Fix:** add the sender signals only once (flag in `ArnSapiPrivate`), or clear the `ArnDynamicSignals` table and connections before adding. **Verdict:** Confirmed.
+**Done:** new `ArnRpc::clearSenderSignals()` (a new `ArnDynamicSignals`, the old one with its connections deleted), called before `addSenderSignals()` in `ArnSapi::open()` and in the QML RPC path change (`ArnQml.cpp`), so a changed send prefix is also handled.
 
 #### L24 – ArnMonitorQml path conversion
 [src/ArnMonitor.cpp:346-349](../src/ArnMonitor.cpp#L346), [:378-387](../src/ArnMonitor.cpp#L378), [:351](../src/ArnMonitor.cpp#L351), [:370-374](../src/ArnMonitor.cpp#L370), override [src/ArnQml.cpp:371-380](../src/ArnQml.cpp#L371): `_foundChilds` holds real tree paths, but `foundChildDeleted()` searches `inPathConvert( path)` of an already real path. With `ArnQml::setArnRootPath("/Sys/Qml/x/")`, that becomes `/Sys/Qml/x/Sys/Qml/x/...` and is never found, so a deleted and re-created child doesn't get `arnChildFound` again. Also `arnChildDeleted`, `arnItemDeleted`, `arnChildModeChanged` and `arnItemModeChanged` emit real paths, while `arnChildFound` / `arnItemCreated` emit `outPathConvert()` paths.

@@ -467,6 +467,15 @@ void  ArnRpc::addSenderSignals( QObject* sender, const QString& prefix)
 }
 
 
+void  ArnRpc::clearSenderSignals()
+{
+    Q_D(ArnRpc);
+
+    delete d->_dynamicSignals;  // Also disconnects all its connections
+    d->_dynamicSignals = new ArnDynamicSignals( this);
+}
+
+
 ArnRpc*  ArnRpc::rpcSender()
 {
     Q_D(ArnRpc);

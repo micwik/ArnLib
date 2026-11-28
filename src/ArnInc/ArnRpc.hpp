@@ -253,6 +253,11 @@ public:
      */
     void  addSenderSignals( QObject* sender, const QString& prefix);
 
+    //! Remove all sender signals added by addSenderSignals()
+    /*! Use before adding the sender signals again, e.g. at a reopen, to avoid duplicate rpc calls.
+     */
+    void  clearSenderSignals();
+
     //! Calls a named remote procedure
     /*! This is the low level way to call a remote procedure. It can freely call
      *  anything without declaring it. For high level calls use ArnSapi.

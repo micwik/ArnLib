@@ -78,6 +78,7 @@ bool  ArnSapi::open( const QString& pipePath, Mode mode,
     }
 
     ArnRpc::setMethodPrefix( d->_receivePrefix);
+    ArnRpc::clearSenderSignals();  // Reopen must not add them again
     ArnRpc::addSenderSignals( this, d->_sendPrefix);
     ArnRpc::setReceiver( this, false);
     ArnRpc::setMode( mode);

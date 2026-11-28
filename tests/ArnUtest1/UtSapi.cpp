@@ -131,6 +131,7 @@ private slots:
     void  testSapiDefaultCall();
     void  testSapiDefaultPath();
     void  testSapiText();
+    void  testSapiReopen();
     void  testInvoke();
     void  testInvokeNamedArg();
     void  testInvokeSequence();
@@ -373,6 +374,25 @@ void  UtSapi::testInvokeSequence()
     QCOMPARE( spyOos.count(), 0);
 }
 
+
+//// L23: a reopened sapi sends each call once (sender signals not added again)
+void  UtSapi::testSapiReopen()
+{
+    UtSapiProvider  pvRecv;
+    UtSapiRequester  rqRecv;
+    UtTestSapi  pv, rq;
+    QVERIFY( pv.open("/ut/sapi/reopen/p", ArnSapi::Mode::Provider));
+    QVERIFY( rq.open("/ut/sapi/reopen/p"));
+    QVERIFY( rq.open("/ut/sapi/reopen/p"));  // Reopen
+    pv.batchConnectTo( &pvRecv, "sapi");
+    rq.batchConnectTo( &rqRecv, "sapi");
+
+    emit rq.pv_add( 2, 3);
+    QTRY_VERIFY_WITH_TIMEOUT( rqRecv.sums.size() >= 1, 2000);
+    QTest::qWait( 200);  // Any duplicate call arrives
+    QCOMPARE( pvRecv.nAdd, 1);
+    QCOMPARE( rqRecv.sums, QList<int>() << 5);
+}
 
 QObject*  newUtSapi()  { return new UtSapi; }
 

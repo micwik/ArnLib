@@ -207,6 +207,7 @@ private:
     void  setIncludeSender( bool v);
     void  setMode( Mode mode);
     void  addSenderSignals( QObject* sender, const QString& prefix);
+    void  clearSenderSignals();
     ArnRpc*  rpcSender();
     static ArnRpc*  rpcSender( QObject* receiver);
 };
