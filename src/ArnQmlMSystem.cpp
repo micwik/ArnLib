@@ -94,10 +94,12 @@ bool  QmlMFileIO::write( const QString& data)
 
     QTextStream out( &file);
     out << data;
+    out.flush();
+    bool  isOk = (out.status() == QTextStream::Ok);  // E.g. disk full
 
     file.close();
 
-    return true;
+    return isOk && (file.error() == QFile::NoError);
 }
 
 
@@ -133,11 +135,11 @@ bool  QmlMFileIO::writeBytes( const QByteArray& data)
     if (!file.open(QFile::WriteOnly | QFile::Truncate))
         return false;
 
-    file.write( data);
+    bool  isOk = (file.write( data) == data.size()) && file.flush();  // E.g. disk full
 
     file.close();
 
-    return true;
+    return isOk && (file.error() == QFile::NoError);
 }
 
 

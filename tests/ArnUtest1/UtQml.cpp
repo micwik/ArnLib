@@ -4,6 +4,7 @@
 #include <ArnInc/ArnM.hpp>
 #include <ArnInc/ArnItem.hpp>
 #include <ArnInc/ArnQml.hpp>
+#include <ArnInc/ArnQmlMSystem.hpp>
 #include <QtTest>
 #include <QQmlEngine>
 #include <QQmlComponent>
@@ -49,6 +50,7 @@ private slots:
     void  testQmlMonitor();
     void  testQmlMonitorRootPath();
     void  testQmlFileIO();
+    void  testQmlFileIOWriteFail();
 };
 
 
@@ -277,6 +279,19 @@ void  UtQml::testQmlFileIO()
     QVERIFY( call( root.data(), "writeBin", fileUrl).toBool());
     QVERIFY( f.open( QIODevice::ReadOnly));
     QCOMPARE( f.readAll(), QByteArray("by url"));
+}
+
+
+//// N9: a failed write (here a full device) is reported, not success
+void  UtQml::testQmlFileIOWriteFail()
+{
+    if (!QFile::exists("/dev/full"))
+        QSKIP("No /dev/full on this system");
+
+    Arn::QmlMFileIO  fio;
+    fio.setPath("/dev/full");
+    QVERIFY( !fio.write("abc"));
+    QVERIFY( !fio.writeBytes("abc"));
 }
 
 
