@@ -1238,7 +1238,7 @@ void  ArnClient::doLoginRequired( int contextCode)
 QStringList  ArnClient::makeItemList( XStringMap& xsMap)
 {
     QStringList  items;
-    int  n = xsMap.maxEnumOf("item");
+    int  n = qMin( xsMap.maxEnumOf("item"), xsMap.size());  // Valid reply: item1..itemN, N < size
 
     for (int i = 1; i <= n; ++i) {
         items << xsMap.valueString( "item", uint(i));

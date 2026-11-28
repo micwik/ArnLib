@@ -683,7 +683,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### Low
 - [x] **L18** `ArnMonitor::start()` reads an uninitialized `isNew` when the net item can't be created – [src/ArnMonitor.cpp:161](../src/ArnMonitor.cpp#L161)
 - [x] **L19** Client runs PBKDF2 with unbounded server-given rounds on a security version 1 login (client hang) – [src/ArnSync.cpp:1356](../src/ArnSync.cpp#L1356)
-- [ ] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
+- [x] **L20** `ArnClient::makeItemList()` loops up to the largest `item<N>` number in the server's `Rls` reply – [src/ArnClient.cpp:1241](../src/ArnClient.cpp#L1241)
 - [ ] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
 - [ ] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
 - [ ] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
@@ -748,6 +748,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L20 – Item list size from the server
 [src/ArnClient.cpp:1238-1247](../src/ArnClient.cpp#L1238): `n = xsMap.maxEnumOf("item")` comes from the server's `Rls` reply. One entry `item2000000000=x` makes the client loop 2·10⁹ times, each with an O(size) `valueString()` lookup, building a huge list.
 **Fix:** collect only the entries present (iterate over the map, or cap `n` by `xsMap.size()`). **Verdict:** Confirmed (malicious server).
+**Done:** `n` is capped by `xsMap.size()` (a valid reply has item1..itemN, N below the size), so the loop is bounded by the received data.
 
 #### L21 – Threaded pipe numeric signals for a real value
 [src/ArnItem.cpp:470-486](../src/ArnItem.cpp#L470): for a threaded pipe the value arrives as text and `changed(int)` uses `value->toInt()`, `changed(bool)` `value->toInt() != 0`. For "3.7" `QByteArray::toInt()` fails, so they give 0 / false. The non-threaded path (`doItemUpdate()`) gives 3 / true through `ArnLink::toInt()`. The same pipe behaves differently depending on threading.

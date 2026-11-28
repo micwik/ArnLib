@@ -325,6 +325,7 @@ private slots:
     void  testServerMinRefusesV1();
     void  testKeyRoundsV1Unaffected();
     void  testMitmV1HugeRounds();
+    void  testMitmLsHugeItemNum();
 
     //// Other security
     void  testOwnCertPlain();
@@ -657,6 +658,30 @@ void  UtMitm::testMitmV1HugeRounds()
     QVERIFY2( timer.elapsed() < 5000, qPrintable( QString::number( timer.elapsed())));
     QVERIFY( !connected);
     QVERIFY( !loginResults.contains( LR::Ok));
+}
+
+
+//// L20: a forged high item number in an ls reply doesn't make a huge list
+void  UtMitm::testMitmLsHugeItemNum()
+{
+    ArnM::setValue("/ut/mitm/ls/a", 1);
+    setupServer( false, Arn::EncryptPolicy::PreferNo);
+    proxy->mode = UtMitmProxy::Plain;
+    proxy->rewriteS2C = []( XStringMap& xm) {
+        if (xm.value(0) == "Rls")
+            xm.add("item", uint( 5000000), QByteArray("x"));  // Finite on a client using it
+    };
+    setupClient( Arn::EncryptPolicy::PreferNo, mtPw, true);
+    waitDone();
+    QVERIFY( connected);
+
+    QSignalSpy  spy( client, SIGNAL(replyLs(QStringList,QString)));
+    client->commandLs("/ut/mitm/ls/");
+    QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 5000);
+    QStringList  list = spy.at(0).at(0).toStringList();
+    QVERIFY2( list.size() < 10, qPrintable( QString::number( list.size())));
+    QCOMPARE( list.value(0), QString("a"));
+    ArnM::destroyLink("/ut/mitm/ls/");
 }
 
 
