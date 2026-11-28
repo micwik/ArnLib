@@ -83,6 +83,7 @@ private:
     bool  _wasConnect;
     bool  _isClosed;
     bool  _isOwnAbort;  // Aborting the old connection at a new connect, its disconnect must not reconnect
+    int  _connectSeq;   // Number of the current connect attempt, a queued error of an older one is dropped
 };
 
 #endif // ARNCLIENT_P_HPP

@@ -647,7 +647,7 @@ private slots:
     void  onConnectWaitDone();
     void  doTcpConnected();
     void  doTcpError( QAbstractSocket::SocketError socketError);
-    void  doTcpError( int socketError);
+    void  doTcpError( int socketError, int connectSeq);
     void  doTcpDisconnected();
     void  doSyncStateChanged( int state);
     void  doRecNotified();

@@ -127,6 +127,7 @@ ArnClientPrivate::ArnClientPrivate()
     _isValidCredent  = false;
     _isClosed        = true;
     _isOwnAbort      = false;
+    _connectSeq      = 0;
     _receiveTimeout  = 10;
     _recTimeoutCount = 0;
     _retryTime       = 2;
@@ -946,17 +947,21 @@ void  ArnClient::doTcpError( QAbstractSocket::SocketError socketError)
     QMetaObject::invokeMethod( this,
                                "doTcpError",
                                Qt::QueuedConnection,
-                               Q_ARG( int, socketError));
+                               Q_ARG( int, socketError),
+                               Q_ARG( int, d->_connectSeq));
 }
 
 
-void ArnClient::doTcpError( int socketError)
+void ArnClient::doTcpError( int socketError, int connectSeq)
 {
     Q_D(ArnClient);
 
     // qDebug() << "ArnClient TcpError: hostAddr=" << _curConnectAP.addr;
     QString  errTextSum = QString(tr("TCP Client Msg:")) + d->_socket->errorString();
     ArnM::errorLog( errTextSum, ArnError::ConnectionError);
+
+    // A new connect attempt has started, the end of the old one is handled by doTcpDisconnected()
+    if (connectSeq != d->_connectSeq)  return;
 
     if (d->_connectStat != ConnectStat::Disconnected) {
         d->_connectStat = (  (d->_connectStat == ConnectStat::Connected)
@@ -1197,6 +1202,7 @@ void  ArnClient::doConnectArnLogic()
     d->_isOwnAbort = true;  // A connected socket signals disconnected() now, it must not reconnect
     d->_socket->abort();
     d->_isOwnAbort = false;
+    ++d->_connectSeq;
     d->_socket->connectToHost( Arn::hostFromHostWithInfo( arnHost), port);
     d->_curConnectAP.addr = arnHost;
     d->_curConnectAP.port = port;

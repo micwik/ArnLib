@@ -115,6 +115,7 @@ private slots:
     void  testMountPointPrefix();
     void  testReconnectWhileConnected_data();
     void  testReconnectWhileConnected();
+    void  testHostListServerClose();
 };
 
 
@@ -769,6 +770,39 @@ void  UtNet2::testReconnectWhileConnected()
     QCOMPARE( nSessB, 0);  // Lower prio host not used
     if (useList)
         QCOMPARE( client->curPrio(), 1);
+
+    client->close();
+    delete client;  client = nullptr;
+    QTest::qWait( 50);
+}
+
+
+//// L30: in host list mode the queued error of a closed connection doesn't abort the next host
+void  UtNet2::testHostListServerClose()
+{
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    ArnServer  serverB( ArnServer::Type::NetSync);
+    serverB.setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+    serverB.start( 0, QHostAddress::LocalHost);
+    int  nSessB = 0;
+    connect( &serverB, &ArnServer::newSession, this, [&nSessB]() { ++nSessB; });
+
+    newClient();
+    client->addToArnList("127.0.0.1", quint16( server->port()), 1);
+    client->addToArnList("127.0.0.1", quint16( serverB.port()), 2);
+    client->connectToArnList();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QCOMPARE( client->curPrio(), 1);
+    QVERIFY( session);
+
+    QSignalSpy  spyErr( client, SIGNAL(tcpError(QString,QAbstractSocket::SocketError)));
+    stats.clear();
+    session->socket()->disconnectFromHost();  // Server A closes the connection
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);  // Next host in list
+    QCOMPARE( client->curPrio(), 2);
+    QCOMPARE( nSessB, 1);
+    QCOMPARE( spyErr.count(), 0);  // No stale error for the next attempt
 
     client->close();
     delete client;  client = nullptr;
