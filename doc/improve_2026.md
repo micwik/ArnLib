@@ -687,7 +687,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L21** Threaded pipe: `changed(int)` / `changed(bool)` give 0 / false for a real value – [src/ArnItem.cpp:475](../src/ArnItem.cpp#L475)
 - [x] **L22** `ArnRpc::setPipe()` leaves the old pipe connected until `deleteLater`: its calls still run, and its destroy closes the new pipe – [src/ArnRpc.cpp:266](../src/ArnRpc.cpp#L266)
 - [x] **L23** `ArnSapi::open()` called again connects the sender signals again, so every call is sent twice – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
-- [ ] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
+- [x] **L24** `ArnMonitorQml` with a QML root path: deleted children stay in the found list, delete and mode signals give unconverted paths – [src/ArnMonitor.cpp:382](../src/ArnMonitor.cpp#L382)
 - [ ] **L25** `ArnDepend::startMonitor()` with no dependencies never emits `completed()` – [src/ArnDepend.cpp:237](../src/ArnDepend.cpp#L237)
 - [ ] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
 - [ ] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
@@ -771,6 +771,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L24 – ArnMonitorQml path conversion
 [src/ArnMonitor.cpp:346-349](../src/ArnMonitor.cpp#L346), [:378-387](../src/ArnMonitor.cpp#L378), [:351](../src/ArnMonitor.cpp#L351), [:370-374](../src/ArnMonitor.cpp#L370), override [src/ArnQml.cpp:371-380](../src/ArnQml.cpp#L371): `_foundChilds` holds real tree paths, but `foundChildDeleted()` searches `inPathConvert( path)` of an already real path. With `ArnQml::setArnRootPath("/Sys/Qml/x/")`, that becomes `/Sys/Qml/x/Sys/Qml/x/...` and is never found, so a deleted and re-created child doesn't get `arnChildFound` again. Also `arnChildDeleted`, `arnItemDeleted`, `arnChildModeChanged` and `arnItemModeChanged` emit real paths, while `arnChildFound` / `arnItemCreated` emit `outPathConvert()` paths.
 **Fix:** `indexOf( path)` in `foundChildDeleted()`, and `outPathConvert()` on the delete and mode signals. With the default root `/` nothing changes. **Verdict:** Confirmed (QML with a root path other than `/`).
+**Done:** the internal delete removes the real child path from `_foundChilds` directly; the public `foundChildDeleted()` keeps `inPathConvert()`, as a manual call gives the path from `arnChildFound` (converted). The delete and mode signals now emit `outPathConvert()` paths.
 
 #### L25 – ArnDepend without dependencies
 [src/ArnDepend.cpp:237-249](../src/ArnDepend.cpp#L237): `startMonitor()` only reaches `completed()` through `deleteSlot()` of the last slot. With an empty `_depTab` (e.g. dependencies added conditionally) it never emits `completed()`.

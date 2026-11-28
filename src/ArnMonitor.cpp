@@ -348,10 +348,10 @@ void  ArnMonitor::doEventItemDeleted( const QByteArray& data, bool isLocal)
 
     QString  childPath = Arn::childPath( d->_monitorPath, delLocalPath);
     if (childPath == delLocalPath) {  // A child has been deleted
-        foundChildDeleted( delLocalPath);
-        emit arnChildDeleted( childPath);
+        d->_foundChilds.removeAll( delLocalPath);  // Real path, foundChildDeleted() takes a converted path
+        emit arnChildDeleted( outPathConvert( childPath));
     }
-    emit arnItemDeleted( delLocalPath);
+    emit arnItemDeleted( outPathConvert( delLocalPath));
 }
 
 
@@ -372,9 +372,9 @@ void  ArnMonitor::doEventItemModeChg( const QByteArray& data, bool isLocal)
 
     QString  childPath = Arn::childPath( d->_monitorPath, itemLocalPath);
     if (childPath == itemLocalPath) {  // A child has been deleted
-        emit arnChildModeChanged( childPath, mode);
+        emit arnChildModeChanged( outPathConvert( childPath), mode);
     }
-    emit arnItemModeChanged( itemLocalPath, mode);
+    emit arnItemModeChanged( outPathConvert( itemLocalPath), mode);
 }
 
 

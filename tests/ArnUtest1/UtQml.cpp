@@ -47,6 +47,7 @@ private slots:
     void  testQmlArnSingleton();
     void  testQmlXStringMap();
     void  testQmlMonitor();
+    void  testQmlMonitorRootPath();
     void  testQmlFileIO();
 };
 
@@ -67,6 +68,7 @@ void  UtQml::cleanupTestCase()
 
 void  UtQml::cleanup()
 {
+    ArnQml::setArnRootPath("/");  // In case a test failed before restoring it
     ArnM::destroyLink("/ut/qml/");
 }
 
@@ -193,6 +195,47 @@ void  UtQml::testQmlMonitor()
     QStringList  found = root->property("found").toStringList();
     found.sort();
     QCOMPARE( found, QStringList() << "/ut/qml/mon/a" << "/ut/qml/mon/b");
+}
+
+
+//// L24: QML monitor with a root path, deleted/mode paths converted and a re-created child found again
+void  UtQml::testQmlMonitorRootPath()
+{
+    ArnQml::setArnRootPath("/ut/qml/root/");
+    ArnM::setValue("/ut/qml/root/m/a", 1);
+    QString  err;
+    QScopedPointer<QObject>  root( create(
+        "import QtQml 2.0\n"
+        "import ArnLib 1.0\n"
+        "QtObject {\n"
+        "  id: root\n"
+        "  property var found: []\n"
+        "  property var deleted: []\n"
+        "  property var modeChg: []\n"
+        "  property QtObject mon: ArnMonitor {\n"
+        "    monitorPath: '/m/'\n"
+        "    onArnChildFound: function(path) { var f = root.found; f.push(path); root.found = f }\n"
+        "    onArnChildDeleted: function(path) { var f = root.deleted; f.push(path); root.deleted = f }\n"
+        "    onArnChildModeChanged: function(path, mode) { var f = root.modeChg; f.push(path); root.modeChg = f }\n"
+        "  }\n"
+        "}\n", err));
+    QVERIFY2( root, qPrintable( err));
+    QTRY_COMPARE_WITH_TIMEOUT( root->property("found").toStringList(), QStringList() << "/m/a", 2000);
+
+    ArnM::destroyLink("/ut/qml/root/m/a");
+    QTRY_VERIFY_WITH_TIMEOUT( !root->property("deleted").toList().isEmpty(), 2000);
+    QCOMPARE( root->property("deleted").toStringList(), QStringList() << "/m/a");
+
+    ArnM::setValue("/ut/qml/root/m/a", 2);  // Re-created, found again
+    QTRY_COMPARE_WITH_TIMEOUT( root->property("found").toList().size(), 2, 2000);
+    QCOMPARE( root->property("found").toStringList().value(1), QString("/m/a"));
+
+    ArnItem  a("/ut/qml/root/m/a");
+    a.setSaveMode();
+    QTRY_VERIFY_WITH_TIMEOUT( root->property("modeChg").toStringList().contains("/m/a"), 2000);
+
+    root.reset();
+    ArnQml::setArnRootPath("/");
 }
 
 
