@@ -703,6 +703,10 @@ QByteArray  XStringMap::toXString()  const
         bool  useOrgKey = true;
         if (optAnyKey) {
             stringCode( txtCoded, key);
+            if (txtCoded.endsWith('|')) {  // "|=" would start a frame, escape the '|' ("\|" decodes to '|')
+                txtCoded.insert( txtCoded.size() - 1, '\\');
+                _hasChgCode = true;
+            }
             if (_hasChgCode) {
                 outXString += "^:";
                 outXString += txtCoded;
@@ -776,7 +780,12 @@ bool  XStringMap::fromXString( const QByteArray& inXString, int size)
         if ((posEq >= 0) && (posEq < posSep)) {  // Key found
             int  keyOrgStart = startPos;
             int  keyOrgLen   = 0;
-            if ((posEq > startPos) && (inXString.at( posEq - 1) == '|')) {  // Framed value
+            int  nEsc = 0;  // Number of '\' before a '|' at end of key, odd = escaped '|' (AnyKey)
+            if ((posEq > startPos) && (inXString.at( posEq - 1) == '|')) {
+                while ((posEq - 2 - nEsc >= startPos) && (inXString.at( posEq - 2 - nEsc) == '\\'))
+                    ++nEsc;
+            }
+            if ((posEq > startPos) && (inXString.at( posEq - 1) == '|') && !(nEsc & 1)) {  // Framed value
                 isFrame = true;
                 int  posFrSt     = inXString.indexOf( '<', posEq + 1);
                 int  frameLen    = -1;

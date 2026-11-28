@@ -38,6 +38,7 @@ private slots:
     void  testXStringMapMalformed_data();
     void  testXStringMapMalformed();
     void  testXStringMapFuzz();
+    void  testXStringMapAnyKeyPipe();
     void  testExportImportUtf8();
     void  testExportDecode();
     void  testVariantImport();
@@ -113,6 +114,36 @@ void  UtLocal::testXStringMapFuzz()
     XStringMap  back;
     QVERIFY( back.fromXString( xsm.toXString()));
     QCOMPARE( back.value("apa"), QByteArray("a  b <x> c"));
+}
+
+
+//// N6: with option AnyKey a key ending in '|' (not a frame) round trips
+void  UtLocal::testXStringMapAnyKeyPipe()
+{
+    typedef XStringMap::Options  Opt;
+    QList<Opt>  optsList;
+    optsList << Opt( Opt::AnyKey)
+             << Opt( Opt::AnyKey | Opt::Frame | Opt::RepeatLen | Opt::NullTilde);
+    QList<QByteArray>  keys;
+    keys << "a|" << "b\\|" << "|" << "c|d" << "||||" << "e||" << "f=|";
+    QList<QByteArray>  vals;
+    vals << "x" << "1<y>" << "" << "p q" << "z" << "a  b <x> c" << "w";
+
+    foreach (const Opt& opts, optsList) {
+        XStringMap  xsm;
+        xsm.setOptions( opts);
+        for (int i = 0; i < keys.size(); ++i)
+            xsm.add( keys.at(i), vals.at(i));
+        QByteArray  xs = xsm.toXString();
+
+        XStringMap  back;
+        QVERIFY2( back.fromXString( xs), xs.constData());
+        QCOMPARE( back.size(), keys.size());
+        for (int i = 0; i < keys.size(); ++i) {
+            QCOMPARE( back.key(i), keys.at(i));
+            QCOMPARE( back.value(i), vals.at(i));
+        }
+    }
 }
 
 
