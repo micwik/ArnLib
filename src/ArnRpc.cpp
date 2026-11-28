@@ -988,7 +988,14 @@ bool  ArnRpc::argLogic( ArgInfo* argInfo, char* argOrder, int& argc, const QByte
             aiSlot.name   = parNames.at( parIndex);
             aiSlot.qtType = parTypes.at( parIndex);
             aiSlot.typeId = Arn::metaTypeId( aiSlot.qtType.constData());
-            aiSlot.data   = Arn::metaTypeCreate( aiSlot.typeId);
+            aiSlot.data   = aiSlot.typeId ? Arn::metaTypeCreate( aiSlot.typeId) : arnNullptr;
+            if (!aiSlot.data) {  // Unregistered type or no default constructor
+                errorLog( QString(tr("Can't make default arg, arg=")) + parNames.at( parIndex)
+                          + tr(" type=") + aiSlot.qtType.constData()
+                          + tr(" in method=") + methodName.constData(),
+                          ArnError::RpcReceiveError);
+                return false;
+            }
             aiSlot.isDataAlloc = true;
             aiSlot.dataAsArg   = true;
 

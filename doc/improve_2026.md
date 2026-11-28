@@ -676,7 +676,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 
 #### Medium
 - [x] **M20** A client with Write but no Read privilege can read any value and list children through `sync` (and monitor) – [src/ArnSync.cpp:1439](../src/ArnSync.cpp#L1439)
-- [ ] **M21** ArnRpc named-arg call: a missing parameter of an unregistered type is passed as a null pointer, giving a remote crash – [src/ArnRpc.cpp:986](../src/ArnRpc.cpp#L986)
+- [x] **M21** ArnRpc named-arg call: a missing parameter of an unregistered type is passed as a null pointer, giving a remote crash – [src/ArnRpc.cpp:986](../src/ArnRpc.cpp#L986)
 - [ ] **M22** With ignoreSameValue, `setValue(int)` on a Real value is dropped when it equals the truncated value (3 on 3.7) – [src/ArnBasicItem.cpp:937](../src/ArnBasicItem.cpp#L937)
 - [ ] **M23** Preemptive ArnScriptJobs: job threads are never stopped or deleted and keep using the deleted watchdog thread – [src/ArnScriptJobs.cpp:378](../src/ArnScriptJobs.cpp#L378)
 
@@ -717,6 +717,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 **Impact:** remote crash (null dereference) of the provider. Example: provider slot `pv_set(int value, Mode mode)` with `Mode` an unregistered enum. The peer sends `set value=5`. Needs Write on the RPC pipe (post-login) and such a slot, which works locally, so it can go unnoticed.
 **Fix:** in `argLogic()`, if `aiSlot.typeId == 0` or `aiSlot.data == arnNullptr`, log `RpcReceiveError` ("Type unknown for default arg") and return false.
 **Verdict:** Confirmed (code path).
+**Done:** `argLogic()` refuses the call with `RpcReceiveError` ("Can't make default arg") when the default value can't be created (unknown type id or no default constructor); `isDataAlloc` is only set for created data.
 
 #### M22 – ignoreSameValue compares through a lossy conversion
 **Where:** [src/ArnBasicItem.cpp:932-941](../src/ArnBasicItem.cpp#L932), conversion in [src/ArnLink.cpp:128-129](../src/ArnLink.cpp#L128); same pattern for `setValue(bool)` [:987](../src/ArnBasicItem.cpp#L987) and `setBits()` [:1129](../src/ArnBasicItem.cpp#L1129)
