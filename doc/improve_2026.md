@@ -1,6 +1,6 @@
 # ArnLib – Improvement & Bug Review
 
-Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-28 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4), [Review 3](#review-3--2026-11-28-commit-eb63e50), [Review 4](#review-4--2026-11-28-commit-98a069d))
+Reviewed commit: `a2ce925` (branch `fix2026`, includes `a2e7760` "Adopted to Qt6.9") · Review date: 2026-11-07 · Updated: 2026-11-28 (see [Review 2](#review-2--2026-11-27-commit-b9d34b4), [Review 3](#review-3--2026-11-28-commit-eb63e50), [Review 4](#review-4--2026-11-28-commit-98a069d), [Review 5](#review-5--2026-11-28-commit-d379a92))
 Scope: everything under `src/` (core, sync/network, client/server, persist, RPC, zeroconf/discover, script/QML), plus build files and tests.
 
 **Constraint:** Qt 4, 5 and 6 must all stay supported. Every suggested fix below is meant to work with all three. Use `#if QT_VERSION` guards or `ArnCompat` where the APIs differ, and avoid C++11-only syntax in code that Qt4 builds compile.
@@ -905,6 +905,112 @@ The same timer loop happens when the application connects while a retry timer is
 4. The nits.
 
 Also read without new findings: ArnSync login, info, flux and remote regex code, ArnSyncLogin, ArnServer and ArnServerRemote, ArnItemNet, ArnEvent, ArnBasicItem value set and import, ArnM link and destroy, the ArnRpc receive path, ArnDepend, ArnPipe, the ArnDiscover browser and connector, the ArnZeroConf browse count, `Arn.cpp` helpers.
+
+---
+
+## Review 5 – 2026-11-28 (commit d379a92)
+
+Reviewed commit: `d379a92` (branch `fix2026`) · Review date: 2026-11-28
+Scope: the Review 4 fixes, then the areas the earlier reviews covered least: ArnAdaptItem, MQFlags (EnumTxt), ArnScript, ArnScriptJob(s), ArnQml and the QML helpers, ArnDiscover / ArnDiscoverRemote, ArnZeroConf resolve and lookup, the ArnRpc send path, ArnSapi, ArnPipe, ArnItem / ArnItemB, ArnM helpers, Math, ArnCompat, ArnLinkHandle. Third-party `src/mDNS/` was not read. Items already covered by Review 1–4 are not repeated.
+Found by reading the code, **not yet reproduced** by tests. **Verdict** per item: *Confirmed* = the code path is clear, *Plausible* = depends on timing, usage or intent.
+None of the items needs network input before login. Same constraint as above: fixes must work with Qt 4, 5 and 6.
+
+### Checklist (Review 5)
+
+#### Medium
+- [x] **M25** `ArnAdaptItem` on a threaded pipe: the changed callback gets the value with the internal export code byte in front (`\x04` + value) – [src/ArnAdaptItem.cpp:800](../src/ArnAdaptItem.cpp#L800) – fixed
+- [ ] **M26** Script jobs: the script top level code and `jobInit()` run with no watchdog, an endless loop there hangs the thread for good – [src/ArnScriptJobs.cpp:477](../src/ArnScriptJobs.cpp#L477)
+
+#### Low
+- [ ] **L34** `EnumTxt::loadBitSet()` always returns false, also for valid input – [src/MQFlags.cpp:680](../src/MQFlags.cpp#L680)
+- [ ] **L35** `EnumTxt::_subEnumMask` is not initialized by the constructors – [src/MQFlags.cpp:63](../src/MQFlags.cpp#L63)
+- [ ] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212)
+- [ ] **L37** `ArnDiscoverRemote::startUseNewServer()` inverted null check: a second call keeps the old server listening, the new one fails to start – [src/ArnDiscoverRemote.cpp:134](../src/ArnDiscoverRemote.cpp#L134)
+- [ ] **L38** Script job config: the QJSEngine workaround is under `#ifdef ARN_JSENGINE` (always defined), and values are not escaped (`"`, `\`, newline break the job) – [src/ArnScriptJob.cpp:155](../src/ArnScriptJob.cpp#L155)
+- [ ] **L39** Cooperative script jobs with prio above 100 get step 0: the job starves or runs as often as prio 1, depending on slot order – [src/ArnScriptJobs.cpp:425](../src/ArnScriptJobs.cpp#L425)
+- [ ] **L40** QtScript `ArnItem.num` getter/setter dereferences a null item when `this` is not an `ArnItemScr` (e.g. `ArnItem.prototype.num`) – [src/ArnScript.cpp:852](../src/ArnScript.cpp#L852)
+- [ ] **L41** `ArnSapiQml` without a parent (QML root object) gives `addSenderSignals()` a null receiver, crash – [src/ArnQml.cpp:400](../src/ArnQml.cpp#L400)
+- [ ] **L42** `1 << bitPos` with a bit position from text: `B31` and above is undefined behaviour (`B300` is also truncated to 44) – [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661)
+
+#### Nits
+- [ ] **N10** `ArnSapi::open()` calls `addSenderSignals()` before `setMode()`, so `NoDefaultArgs` of this open is not used for the sender signals – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
+- [ ] **N11** `ArnNetworkAccessManager`: a non GET request on `arn:` never finishes (no error, no `finished()`) – [src/ArnQml.cpp:701](../src/ArnQml.cpp#L701)
+- [ ] **N12** `doHostIpLogic()`: comment says the lookup IP has first priority, but the last address in a local subnet wins – [src/ArnDiscover.cpp:728](../src/ArnDiscover.cpp#L728)
+- [ ] **N13** `ArnScript::evaluateFile()` and `ArnScriptJobControl::loadScriptFile()` ignore a failed open (empty script, "success") – [src/ArnScript.cpp:102](../src/ArnScript.cpp#L102)
+- [ ] **N14** `ArnM::saveToFile()` reports success on a short write, no flush/close check (as M6/N9) – [src/ArnM.cpp:604](../src/ArnM.cpp#L604)
+- [ ] **N15** `QmlMQtObject::parentItem()` `static_cast`s any parent, use `qobject_cast` – [src/ArnQmlMQt.cpp:58](../src/ArnQmlMQt.cpp#L58)
+
+### Details (Review 5)
+
+#### M25 – ArnAdaptItem pipe value with export code byte
+**Where:** `ArnAdaptItem::arnEvent()` [src/ArnAdaptItem.cpp:800](../src/ArnAdaptItem.cpp#L800); value data made in `ArnLink::setValue()` [src/ArnLink.cpp:325-328](../src/ArnLink.cpp#L325) (and the other setters up to [:597](../src/ArnLink.cpp#L597)); compare `ArnItemB::doEvent()` [src/ArnItemB.cpp:388-391](../src/ArnItemB.cpp#L388), which strips the byte.
+**Problem:** for a threaded pipe, `ArnLink` sends the value with the event as `QByteArray(1, ExportCode::String or ByteArray) + value`. `ArnItemB` skips the first byte, `ArnAdaptItem` passes `*e->valueData()` unchanged to the changed callback. An `ArnAdaptItem` is always threaded (`Flags::Threaded`), so the link has a mutex and this path is taken for every pipe write.
+**Impact:** an adapt item in pipe mode gets `"\x04" "12"` instead of `"12"` in its callback, only for pipe writes (the non-pipe path gives `target->toByteArray()`). `UtItem::testAdaptItem` doesn't use pipe mode.
+**Fix:** use the value data without its first byte when it's not empty (`fromRawData( constData() + 1, size() - 1)`), as `ArnItemB` does. Add an ArnUtest1 test: pipe mode adapt item, write from an `ArnPipe`, compare the callback value.
+**Verdict:** Confirmed (code path).
+**Done:** `ArnAdaptItem::arnEvent()` gives the callback the value data without its export code byte (the current value when there is no value data). The doc examples in `ArnAdaptItem.hpp` (`arnEvCallback`) and `ArnBasicItem.hpp` (`customEvent`), which showed the same pattern, skip the byte too. ArnSync still uses the export coded data, as intended. Test `UtItem::testAdaptItemPipe` (ArnUtest1): an `ArnPipe` writes "12" and "ab" to a pipe mode adapt item; before the fix the callback got `"\x03""12"`.
+
+#### M26 – Script load and jobInit without watchdog
+**Where:** `ArnScriptJobs::newScriptJob()` [src/ArnScriptJobs.cpp:477-481](../src/ArnScriptJobs.cpp#L477), `ArnScriptJobSingle::newScriptJob()` [:105-111](../src/ArnScriptJobs.cpp#L105); `ArnScriptJobB::evaluateScript()` / `setupScript()` [src/ArnScriptJob.cpp:151-176](../src/ArnScriptJob.cpp#L151), [:237-252](../src/ArnScriptJob.cpp#L237); `ArnScriptWatchdog::setup()` / `setTime()` [:446-485](../src/ArnScriptJob.cpp#L446)
+**Problem:** `doSetupJob()` evaluates the script and calls `jobInit()` inside `setWatchDog()`, but the watchdog is added (`addWatchdog()` → `setup()`) only after `doSetupJob()` returns. Before `setup()`, `setTime()` just stores `_lastTimeMs`, no timer runs. In JS mode the first cooperative jobs are also set up before the watchdog thread is ready. Both engines, also for a restart after `scriptChanged`.
+**Impact:** an endless loop (or very long work) in a job script's top level code or `jobInit()` is never aborted. A cooperative job blocks the main thread, i.e. the whole application, for good. `jobEnter` / `jobLeave` are covered as intended.
+**Fix:** add the watchdog before `doSetupJob()`. In JS mode `setup()` must have run: wait for the watchdog thread `ready()` before setting up cooperative jobs (as the preemptive start already does), or run the timer for the setup phase in the job thread. Add an ArnFTest1 helper test (job script `while(true){}` at top level, expect "Job run timeout" and no hang).
+**Verdict:** Confirmed (code path). Script authors are trusted, but this is the case the watchdog is for.
+
+#### L34 – loadBitSet always returns false
+[src/MQFlags.cpp:638-683](../src/MQFlags.cpp#L638): the loop runs `xsm.size() + 1` times. In the extra round the key is empty (`c = ' '`) and ends in the final `else { retVal = false; }`. Every `E…` sub enum entry also reaches that `else` after being handled in the `if (subEnumTxt)` block. So the documented "returns true if successful" ([src/ArnInc/MQFlags.hpp:631](../src/ArnInc/MQFlags.hpp#L631)) never happens. The test ([tests/ArnUtest1/ArnUtest1.cpp:201](../tests/ArnUtest1/ArnUtest1.cpp#L201)) doesn't check the return value.
+**Fix:** don't reach the final `else` for the extra round and for a handled `E` key (e.g. `continue` after the E case, stop at `i == xsm.size()` after closing the sub enum). Add `QVERIFY( subEtxt1.loadBitSet(...))` to the test. **Verdict:** Confirmed.
+
+#### L35 – Uninitialized `_subEnumMask`
+[src/MQFlags.cpp:63-84](../src/MQFlags.cpp#L63): neither constructor sets `_subEnumMask`, only `clear()` does ([:595](../src/MQFlags.cpp#L595)). The `MQ_DECLARE_*` statics are zero initialized, and `loadEnumSet()` / `loadBitSet()` call `clear()` first, so these are ok. A user `EnumTxt  flags( true)` filled with `setTxt()` / `addSubEnum()` reads garbage in `addFlagsTo()`, `flagsToStringList()` and `flagsFromStringList()` (flags skipped or taken as sub enum bits); `addSubEnumAny()` ORs into the garbage.
+**Fix:** `_subEnumMask = 0;` in both constructors. **Verdict:** Confirmed (UB for a non static EnumTxt that is not loaded).
+
+#### L36 – EnumTxt implicit copy
+[src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212), members [:722-728](../src/ArnInc/MQFlags.hpp#L722): `EnumTxt` has no copy constructor or `operator=`. A copy shares `_txtStore` and `_subEnumTab` (owned raw pointers, also sub enums with `_isLocalOwn`), and both destructors delete them: double delete. The copied `_enumTxtTab` also points into the other's text store. Same kind as H3.
+**Fix:** declare copy constructor and `operator=` private (works with Qt4), or make a deep copy. **Verdict:** Plausible (needs a copy, e.g. `EnumTxt b = a;` or a container).
+
+#### L37 – Inverted null check in startUseNewServer
+[src/ArnDiscoverRemote.cpp:134-137](../src/ArnDiscoverRemote.cpp#L134): `if (!d->_arnInternalServer) delete d->_arnInternalServer;` only deletes a null pointer. A second `startUseNewServer()` (e.g. restart with another port) keeps the old server (a child, still listening); the new server's `start(port)` fails on the same port, and the old one is kept until the parent is deleted.
+**Fix:** `if (d->_arnInternalServer) delete d->_arnInternalServer;` (or delete unconditionally). **Verdict:** Confirmed.
+
+#### L38 – Script job config workaround
+[src/ArnScriptJob.cpp:155-170](../src/ArnScriptJob.cpp#L155), [:503-505](../src/ArnScriptJob.cpp#L503); macros [src/ArnInc/ArnScript.hpp:42-55](../src/ArnInc/ArnScript.hpp#L42)
+- `ARN_JSENGINE` is defined for both engines (`QJSEngine` or `QScriptEngine`), so `#ifdef ARN_JSENGINE` is always true. A QtScript build never installs the `config` QObject (`#ifndef` at :503) and uses the string workaround, so its values become strings too.
+- The workaround builds `config = {name: "value", …};` without escaping. A value with `"`, `\` or a newline, or a property name that isn't an identifier after `.`→`_` (e.g. `a-b`), gives a syntax error: the config script fails and the job script is not run at all (`stat` false). A `\t` in a path like `C:\temp` turns into a tab.
+
+**Fix:** `#ifdef ARNUSE_SCRIPTJS` in both places. Build the object with the engine instead of source text (`QJSValue obj = engine.newObject(); obj.setProperty( name, engine.toScriptValue( value))`), or JSON encode the values. **Verdict:** Confirmed.
+
+#### L39 – Job priority above 100
+[src/ArnScriptJobs.cpp:423-428](../src/ArnScriptJobs.cpp#L423), [:449-455](../src/ArnScriptJobs.cpp#L449); doc [src/ArnInc/ArnScriptJobs.hpp:177](../src/ArnInc/ArnScriptJobs.hpp#L177) ("larger values run less often"): each schedule lowers every slot's `curPrio` by `100 / startPrio`, which is 0 for prio > 100. After its first run such a job stays at 10000, and a tie goes to the lowest slot index. Before a prio 1 job it wins every tie and runs as often as that job; after it, it never runs again.
+**Fix:** step at least 1 (`qMax( 1, 100 / startPrio)`), or document the range 1..100 and clamp in `addJob()`. **Verdict:** Confirmed (arithmetic).
+
+#### L40 – QtScript `num` property without item
+[src/ArnScript.cpp:850-864](../src/ArnScript.cpp#L850) (getter/setter on the item prototype, [:643-644](../src/ArnScript.cpp#L643)): the result of `qscriptvalue_cast<ArnItemScr*>( context->thisObject())` is not checked, unlike all other `ArnItemProto` accessors. `ArnItem.prototype.num`, `Object.create( ArnItem.prototype).num = 1` or a borrowed getter dereferences null and crashes the application. QtScript builds only (Qt4/5 without scriptjs).
+**Fix:** `if (!item)  return context->throwError( QScriptContext::TypeError, "is not ArnItem");`. **Verdict:** Confirmed.
+
+#### L41 – ArnSapi in QML without parent
+[src/ArnQml.cpp:398-414](../src/ArnQml.cpp#L398), [src/ArnRpc.cpp:435](../src/ArnRpc.cpp#L435): when `pipePath` is set after `componentComplete`, `setReceiver( this->parent())` is used if there is no receiver, then `addSenderSignals( receiver(), …)` calls `sender->metaObject()` without a null check. An `ArnSapi` as the root object of a component (`createObject(null)`, or the root of its own QML file) has no parent and crashes.
+**Fix:** in `ArnSapiQml::setPipePath()` log an error and return when there is no receiver; also guard `ArnRpc::addSenderSignals()` against a null sender. **Verdict:** Plausible (QML use outside the documented example).
+
+#### L42 – Shift by a bit position from text
+[src/MQFlags.cpp:661](../src/MQFlags.cpp#L661) (`1 << strToBitpos( key)`), [:655](../src/MQFlags.cpp#L655) (`1 << subePos`), [src/ArnQml.cpp:494-496](../src/ArnQml.cpp#L494) (`QmlMSys::xstringToEnum()`); `strToBitpos()` [src/MQFlags.cpp:765-772](../src/MQFlags.cpp#L765) returns `uchar( toInt())`. `B31` shifts into the sign bit of an `int`, `B32`…`B255` shift past the width: undefined behaviour. `B300` gives 44 with `isOk` true. The text is a bit set string, e.g. an Arn value used from QML.
+**Fix:** `strToBitpos()` sets `isOk = false` outside 0..31, and shift `1u`. **Verdict:** Confirmed (UB on bad input).
+
+#### Nits
+- **N10** [src/ArnSapi.cpp:79-84](../src/ArnSapi.cpp#L79): `addSenderSignals()` uses `d->_mode` (`NoDefaultArgs`, [src/ArnRpc.cpp:452](../src/ArnRpc.cpp#L452)) before `ArnRpc::setMode( mode)`, so the first open uses the default mode and a reopen the previous one. Call `setMode()` first.
+- **N11** [src/ArnQml.cpp:701-704](../src/ArnQml.cpp#L701): for an operation other than GET the reply is returned without error or `finished()`, a caller waits forever. Set `OperationNotImplementedError` and emit `error` and `finished` (queued).
+- **N12** [src/ArnDiscover.cpp:715-734](../src/ArnDiscover.cpp#L715): `doHostIpLogic()` overwrites `_hostIp` for every match, so the last remote address in a local subnet wins, not the lookup IP as the comment says. Stop at the first match, or fix the comment.
+- **N13** [src/ArnScript.cpp:102-108](../src/ArnScript.cpp#L102) (also [:528-534](../src/ArnScript.cpp#L528)), [src/ArnScriptJob.cpp:587-596](../src/ArnScriptJob.cpp#L587): `file.open()` is not checked; a missing script file is evaluated as empty and returns true (or sets an empty job script). Log and return false.
+- **N14** [src/ArnM.cpp:604-614](../src/ArnM.cpp#L604): `saveToFile()` returns `write() >= 0`, so a short write or a failed flush/close (disk full) is reported as success. Compare the size and check `flush()` / `error()` as N9 did.
+- **N15** [src/ArnQmlMQt.cpp:58-61](../src/ArnQmlMQt.cpp#L58): `parentItem()` `static_cast`s `parent()` to `QmlMQtObject*`, but the parent can be any QObject (QML engine or `setParent()`). Use `qobject_cast` (null if not a `QmlMQtObject`).
+
+### Suggested order (Review 5)
+1. **M25**: small fix, add a pipe mode adapt item test (ArnUtest1).
+2. **M26, L38, L39**: script job setup; the hang case as an ArnFTest1 helper test.
+3. **L34, L35, L36, L42**: EnumTxt fixes, with ArnUtest1 checks.
+4. **L37, L40, L41** and the nits.
+
+Also read without new findings: the Review 4 fix code (ArnClient reconnect and connect sequence, ArnMonitor session id, persist `storeDbValue()`, XStringMap `\|` escape, folder twin refusal), ArnZeroConf resolve, lookup and TXT parsing, ArnRpc invoke, `xsmAddArg()`, heartbeat, help and `batchConnect()`, ArnPipe sequence, ArnItem / ArnItemB event handling, ArnM value and item helpers, `Math.hpp`, ArnCompat, ArnLinkHandle, persist SQL (all queries use bound values).
 
 ---
 

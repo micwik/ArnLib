@@ -113,7 +113,9 @@ void  MyClass::arnEvCallback( QEvent* ev, int arnEvIdx)
         ArnAdaptItem*   item = static_cast<ArnAdaptItem*>( e->target());
         if (!item)  break;  // No target, deleted/closed ...
 
-        QByteArray  val = e->valueData() ? *e->valueData() : item->toByteArray();
+        const QByteArray*  valueData = e->valueData();  // Pipe value: export code byte + value
+        QByteArray  val = (valueData && !valueData->isEmpty()) ? valueData->mid( 1)
+                                                               : item->toByteArray();
         qDebug() << "MyClass EvValueChange: inItemPath=" << item->path()
                  << " value=" << val;
         break;

@@ -74,6 +74,7 @@ private slots:
     void  testPipePair();
     void  testAdaptItem();
     void  testAdaptItemThread();
+    void  testAdaptItemPipe();
     void  testArnMValues();
     void  testArnMTree();
     void  testArnMFile();
@@ -578,6 +579,24 @@ void  UtItem::testAdaptItemThread()
     QTRY_COMPARE_WITH_TIMEOUT( spy.count(), 1, 1000);
     QCOMPARE( spy.at(0).at(0).toInt(), 99);
     QCOMPARE( it.toInt(), 99);
+}
+
+
+//// ArnAdaptItem in pipe mode: callback value is the plain value (no export code byte)
+void  UtItem::testAdaptItemPipe()
+{
+    UtAdaptRec::take();
+    ArnAdaptItem  ad;  // Opened first, the link is created threaded
+    QVERIFY( ad.open("/ut/item/adaptpipe/p"));
+    ad.setPipeMode();
+    ad.setChangedCallback( &UtAdaptRec::changedCB);
+
+    ArnPipe  pv;
+    QVERIFY( pv.open("/ut/item/adaptpipe/p!"));
+    pv = QByteArray("12");
+    pv = QByteArray("ab");
+    QTRY_COMPARE_WITH_TIMEOUT( UtAdaptRec::count(), 2, 1000);
+    QCOMPARE( UtAdaptRec::take(), QList<QByteArray>() << "12" << "ab");
 }
 
 

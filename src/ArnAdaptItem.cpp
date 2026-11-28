@@ -797,7 +797,10 @@ void  ArnAdaptItem::arnEvent( QEvent* ev, bool isAlienThread)
         ArnAdaptItem*  target = static_cast<ArnAdaptItem*>( e->target());
         if (!target)  return;  // No target, deleted/closed ...
 
-        QByteArray  val = e->valueData() ? *e->valueData() : target->toByteArray();
+        const QByteArray*  valueData = e->valueData();  // Pipe value: export code byte + value
+        QByteArray  val = (valueData && !valueData->isEmpty())
+                          ? valueData->mid( 1)
+                          : target->toByteArray();
         (*(d->_changedCB))( *target, val);
         // qDebug() << "ArnAdaptEvValueChange: path=" << target->path()
         //          << " value=" << val;
