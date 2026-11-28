@@ -8,6 +8,8 @@ QT       -= gui
 TARGET = ArnFTestProc
 CONFIG   += console
 CONFIG   -= app_bundle
+CONFIG   -= release
+CONFIG   += debug  # Asserts on, a Q_ASSERT hit in ArnLib shows as a helper crash
 
 TEMPLATE = app
 

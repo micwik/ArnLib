@@ -628,7 +628,11 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
             return;
         }
         void*  valData = Arn::metaTypeCreate( type);
-        Q_ASSERT( valData);
+        if (!valData) {  // E.g. void or no default constructor
+            errorLog( QString("Can't create binary type:") + typeName.constData(),
+                      ArnError::Undef);
+            return;
+        }
         QDataStream  stream( data);
         stream.setVersion( DATASTREAM_VER);
         stream.skipRawData( sepPos + 1);

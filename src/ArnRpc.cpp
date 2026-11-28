@@ -1208,7 +1208,12 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
             return false;
         }
         void*  argData = Arn::metaTypeCreate( argInfo.typeId);
-        Q_ASSERT( argData);
+        if (!argData) {  // E.g. void or no default constructor
+            errorLog( QString(tr("Can't create arg type:") + argInfo.qtType.constData())
+                      + tr(" method=") + methodName.constData(),
+                      ArnError::RpcReceiveError);
+            return false;
+        }
         argInfo.arg = QGenericArgument( argInfo.qtType.constData(), argData);  // Assign arg as it has been allocated
         argInfo.isArgAlloc = true;
         QDataStream  stream( argDataDump);
@@ -1240,7 +1245,12 @@ bool  ArnRpc::importArgData( ArnRpc::ArgInfo& argInfo, const QByteArray& methodN
         else {
             argData = Arn::metaTypeCreate( argInfo.typeId, varArg.constData());
         }
-        Q_ASSERT( argData);
+        if (!argData) {
+            errorLog( QString(tr("Can't create arg type:") + argInfo.qtType.constData())
+                      + tr(" method=") + methodName.constData(),
+                      ArnError::RpcReceiveError);
+            return false;
+        }
         argInfo.arg = QGenericArgument( argInfo.qtType.constData(), argData);  // Assign arg as it has been allocated
         argInfo.isArgAlloc = true;
     }

@@ -17,6 +17,7 @@ private slots:
     void  testCleanExit();
     void  testDestroyRoot();
     void  testProviderFolder();
+    void  testNoCreateType();
 };
 
 
@@ -113,6 +114,21 @@ void  FtArnM::testProviderFolder()
     QCOMPARE( out.value("isFolder", -1), 1);
     QCOMPARE( out.value("items", -1), 1);
     QCOMPARE( out.value("destroyed", -1), 1);
+}
+
+
+//// N7: import and rpc arg of a type that can't be created (void) are refused, no assert (helper has asserts on)
+void  FtArnM::testNoCreateType()
+{
+    QMap<QString,int>  out;
+    QString  err;
+    int  exitCode = -1;
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "noCreateType", out, err, exitCode);
+    QCOMPARE( exitCode, 0);  // No assert abort
+    QCOMPARE( out.value("voidNoCreate", -1), 1);  // Precondition: void can't be created
+    QCOMPARE( out.value("importRefused", -1), 1);
+    QCOMPARE( out.value("rpcRefused", -1), 1);
+    QCOMPARE( out.value("done", -1), 1);
 }
 
 

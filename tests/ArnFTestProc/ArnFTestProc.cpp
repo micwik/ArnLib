@@ -1,15 +1,22 @@
 // ArnLib function test helper: runs one case in this fresh process.
 // Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot  (ArnM life)
 //                                  | preemDelete | preemExit                    (script jobs)
+//                                  | providerFolder | noCreateType               (Arn objects)
+// Built with asserts on (debug).
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
 
 #include <ArnInc/ArnM.hpp>
 #include <ArnInc/ArnItem.hpp>
+#include <ArnInc/ArnPipe.hpp>
+#include <ArnInc/ArnRpc.hpp>
+#include <ArnInc/XStringMap.hpp>
+#include <ArnInc/ArnCompat.hpp>
 #include <ArnInc/ArnError.hpp>
 #include <ArnInc/ArnLib.hpp>
 #include <ArnInc/ArnScriptJob.hpp>
 #include <ArnInc/ArnScriptJobs.hpp>
 #include <QCoreApplication>
+#include <QPoint>
 #include <QThread>
 #include <QTimer>
 #include <QElapsedTimer>
@@ -196,6 +203,49 @@ int  main( int argc, char* argv[])
             });
         });
         return app.exec();
+    }
+
+    if (mode == "noCreateType") {  // N7: remote data with a type that can't be created is refused, no assert
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        QStringList  errTexts;
+        QObject::connect( &ArnM::instance(), &ArnM::errorLogSig, &app,
+                          [&errTexts]( const QString& txt, uint, void*) { errTexts += txt; });
+        int  voidId = Arn::metaTypeId("void");
+        void*  voidData = voidId ? Arn::metaTypeCreate( voidId) : arnNullptr;
+        ftOut("voidNoCreate", (voidId != 0) && !voidData);
+        if (voidData)  Arn::metaTypeDestroy( voidId, voidData);
+
+        //// Item import of a binary variant of type void
+        ArnItem  v("/ft/nc/v");
+        v = QVariant( QPoint( 1, 2));
+        QByteArray  bin;
+        bin += char( Arn::ExportCode::VariantBin);
+        bin += char(0);
+        bin += char( DATASTREAM_VER);
+        bin += "void:";
+        bin += "xyz";
+        v.arnImport( bin);
+        bool  isImpErr = errTexts.join(" ").contains("Can't create");
+        ftOut("importRefused", isImpErr && (v.toVariant().toPoint() == QPoint( 1, 2)));
+
+        //// Rpc call with a binary arg of type void
+        errTexts.clear();
+        QObject  receiver;
+        ArnRpc  rpc;
+        rpc.setMethodPrefix("rpc_");
+        rpc.setReceiver( &receiver);
+        rpc.setMode( ArnRpc::Mode::Provider);
+        ArnPipe  req;
+        bool  isOpen = rpc.open("/ft/nc/rpc") && req.open("/ft/nc/rpc");
+        Arn::XStringMap  xsm;
+        xsm.add("", "x");
+        xsm.add("tb<void>", QByteArray( 1, '\0') + char( DATASTREAM_VER) + QByteArray("abc"));
+        req = xsm.toXString();
+        ftRunEvents( 200);
+        ftOut("rpcRefused", isOpen && errTexts.join(" ").contains("Can't create"));
+        ftOut("done", 1);
+        return 0;
     }
 
     if (mode == "preemDelete") {  // M23: delete started preemptive jobs, the job thread stops
