@@ -7,6 +7,8 @@
 #include <ArnInc/ArnZeroConf.hpp>
 #include <ArnInc/ArnDiscover.hpp>
 #include <ArnInc/ArnDiscoverConnect.hpp>
+#include <ArnInc/ArnDiscoverRemote.hpp>
+#include <ArnInc/ArnLib.hpp>
 #include <ArnInc/ArnServer.hpp>
 #include <ArnInc/ArnClient.hpp>
 #include <ArnInc/XStringMap.hpp>
@@ -59,6 +61,7 @@ private slots:
     void  testZeroConfBrowseMultiIface();
     void  testZeroConfRegisterErrorAfterStart();
     void  testDiscoverAdvertiseBrowse();
+    void  testDiscoverRemoteRestart();
     void  testDiscoverConnectorDirectHost();
 };
 
@@ -274,6 +277,44 @@ void  UtDiscover::testDiscoverAdvertiseBrowse()
     QCOMPARE( info.hostPort(), quint16( 4322));
     QVERIFY( info.groups().contains("utGroup"));
     QCOMPARE( info.properties().valueString("utKey"), QString("utVal"));
+}
+
+
+//// L37: startUseNewServer() again replaces the internal server and advertises its new port
+void  UtDiscover::testDiscoverRemoteRestart()
+{
+    const QString  name = utServiceName("remote");
+    ArnDiscoverRemote  remote;
+    remote.setDefaultService( name);
+    QSignalSpy  spyChg( &remote, SIGNAL(serviceChanged(QString)));
+    QSignalSpy  spyErr( &remote, SIGNAL(serviceChangeError(int)));
+    remote.startUseNewServer( ArnDiscover::Type::Server, 0);
+    QTRY_VERIFY_WITH_TIMEOUT( spyChg.count() + spyErr.count() > 0, 3000);
+    if (spyChg.isEmpty())
+        QSKIP("No mDNS daemon, advertise failed");
+    QCOMPARE( remote.findChildren<ArnServer*>().size(), 1);
+
+    remote.startUseNewServer( ArnDiscover::Type::Server, 0);  // Restart with a new server
+    QTRY_VERIFY_WITH_TIMEOUT( spyChg.count() >= 2, 5000);
+    QTest::qWait( 500);
+    QCOMPARE( spyChg.count(), 2);  // Registered once more, not once per start
+    QList<ArnServer*>  servers = remote.findChildren<ArnServer*>();
+    QCOMPARE( servers.size(), 1);  // Old internal server deleted
+    int  port = servers.at(0)->port();
+    QCOMPARE( ArnM::valueInt( Arn::pathDiscoverThis + "Host/Port/value"), port);
+
+    //// The service is advertised with the new port
+    ArnDiscoverBrowser  br;
+    br.setDefaultStopState( ArnDiscoverInfo::State::HostInfo);
+    br.browse();
+    int  resolvedPort = -1;
+    for (int t = 0; (t < 80) && (resolvedPort != port); ++t) {
+        int  id = br.serviceNameToId( name);
+        if ((id >= 0) && (br.infoById( id).state() >= ArnDiscoverInfo::State::HostInfo))
+            resolvedPort = br.infoById( id).hostPort();
+        if (resolvedPort != port)  QTest::qWait( 100);
+    }
+    QCOMPARE( resolvedPort, port);
 }
 
 

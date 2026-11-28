@@ -132,6 +132,10 @@ public:
     /*! Handle advertising of an existing ArnServer as a service on the local network.
      *  Everything is fully automatic, including remote setting service name and support
      *  for persistent storage of the name. Status can be accessed via _Arn Data Objects_.
+     *
+     *  Can be called again, e.g. with another ArnServer. The service is then advertised
+     *  again with the new port and info, the service name is kept. An internal ArnServer
+     *  from startUseNewServer() is deleted.
      *  \param[in] arnServer is the ArnServer to be advertised
      *  \param[in] discoverType is used for discover filtering
      *  \see setService()
@@ -149,6 +153,9 @@ public:
      *  used to make the discover functionality remote controlled.
      *
      *  All the functionaly from startUseServer() do apply.
+     *
+     *  Can be called again, e.g. with another port. The old internal ArnServer is then
+     *  deleted and the service is advertised again with the new port.
      *  \param[in] discoverType is used for discover filtering
      *  \param[in] port is the port of the service,
      *                  -1 gives Arn::defaultTcpPort, 0 gives [dynamic port](\ref gen_dynamicPort)

@@ -79,6 +79,13 @@ ArnDiscoverRemote::~ArnDiscoverRemote()
 
 void  ArnDiscoverRemote::startUseServer( ArnServer* arnServer, ArnDiscover::Type discoverType)
 {
+    Q_D(ArnDiscoverRemote);
+
+    if (d->_arnInternalServer && (arnServer != d->_arnInternalServer)) {  // Restart with another server
+        delete d->_arnInternalServer;  // Not advertised any more
+        d->_arnInternalServer = arnNullptr;
+    }
+
     QHostAddress  addr  = arnServer->listenAddress();
     QString  listenAddr = ((addr == QHostAddress::Any) || (addr == QHostAddress::AnyIPv6))
                           ? QString("Any") : addr.toString();
@@ -131,8 +138,7 @@ void  ArnDiscoverRemote::startUseNewServer( ArnDiscover::Type discoverType, int 
 {
     Q_D(ArnDiscoverRemote);
 
-    if (!d->_arnInternalServer)
-        delete d->_arnInternalServer;
+    delete d->_arnInternalServer;  // Restart: the old server stops listening (null when first start)
     d->_arnInternalServer = new ArnServer( ArnServer::Type::NetSync, this);
     d->_arnInternalServer->start( port);
 
@@ -153,6 +159,13 @@ ArnDiscoverConnector*  ArnDiscoverRemote::newConnector( ArnClient& client, const
 void  ArnDiscoverRemote::postSetupThis()
 {
     Q_D(ArnDiscoverRemote);
+
+    if (d->_arnService.isOpen()) {  // Restart (startUseServer() again), the service setup is already done
+        //// Register again with the new port and info. A pending first service setup will use them.
+        if (state().isAny( State::Advertise))
+            ArnDiscoverAdvertise::setService( service());
+        return;
+    }
 
     d->_servTimer->start( d->_initialServiceTimeout * 1000);  // If no service name set, give time for external setting ...
     connect( d->_servTimer, SIGNAL(timeout()), this, SLOT(serviceTimeout()));

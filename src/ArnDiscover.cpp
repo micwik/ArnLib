@@ -886,8 +886,11 @@ void  ArnDiscoverAdvertise::advertiseService( ArnDiscover::Type discoverType, co
     d->_arnZCReg->setHost( hostName);
     d->_arnZCReg->setPort( port >= 0 ? port : Arn::defaultTcpPort);
 
-    connect( d->_arnZCReg, SIGNAL(registered(QString)), this, SLOT(serviceRegistered(QString)));
-    connect( d->_arnZCReg, SIGNAL(registrationError(int)), this, SLOT(serviceRegistrationError(int)));
+    //// Unique: advertiseService() can be called again (restart with new port and info)
+    connect( d->_arnZCReg, SIGNAL(registered(QString)), this, SLOT(serviceRegistered(QString)),
+             Qt::UniqueConnection);
+    connect( d->_arnZCReg, SIGNAL(registrationError(int)), this, SLOT(serviceRegistrationError(int)),
+             Qt::UniqueConnection);
 
     QTimer::singleShot(0, this, SLOT(postSetupThis()));  // Ĺet persistance service etc init before ...
 }
