@@ -198,7 +198,7 @@ void ArnUtest1::testMQFlagsText()
     QVERIFY( subE2.toString() == "Flag3 | String | Bepa");
     QString subEnumSet1 = subE1.txt().getBitSet( subE1.NsEnum, true);
     Arn::EnumTxt subEtxt1( true);
-    subEtxt1.loadBitSet( subEnumSet1);
+    QVERIFY( subEtxt1.loadBitSet( subEnumSet1));
     // qDebug() << "DataVal BitSet(Flags) loaded:" << subEtxt1.getBitSet( 0, true);
     QVERIFY( subEtxt1.getBitSet( 0, true) == "B0=Flag1 B5=Flag2 B8=Flag3 0=None 0x121=FlagAll SE0xe:B1=DType E6-=Real E0=Null E1=Int E2=Double E3=ByteArray E4=String E5=Variant SE0x50=APos E0=None E0x10=Apa E0x40=Bepa E0x50=Cepa");
     // qDebug() << "DataVal BitSet(Flags) loaded numSubEnum:" << subEtxt1.subEnumCount();

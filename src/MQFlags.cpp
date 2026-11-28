@@ -650,12 +650,14 @@ bool  EnumTxt::loadBitSet( const XStringMap& xsm, const QString& name)
                 retVal &= isOk;
                 enumVal |= isNeg ? (-1 & ~(subeMask >> subePos)) : 0;
                 subEnumTxt->setTxt( itemTxt.constData(), enumVal, 0);
+                continue;  // Sub enum entry done
             }
             else {
                 addSubEnumAny( *subEnumTxt, subeMask, 1 << subePos, true);
                 subEnumTxt = arnNullptr;
             }
         }
+        if (i >= xsm.size())  break;  // Extra round only closes a pending sub enum
 
         if (c == 'B' ) {
             uint  enumValue = 1 << strToBitpos( key, &isOk);

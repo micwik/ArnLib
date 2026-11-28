@@ -9,6 +9,7 @@
 #include <ArnInc/ArnDepend.hpp>
 #include <ArnInc/ArnCompat.hpp>
 #include <ArnInc/XStringMap.hpp>
+#include <ArnInc/MQFlags.hpp>
 #include <ArnInc/Arn.hpp>
 #include <QtTest>
 #include <QPoint>
@@ -39,6 +40,8 @@ private slots:
     void  testXStringMapMalformed();
     void  testXStringMapFuzz();
     void  testXStringMapAnyKeyPipe();
+    void  testEnumTxtLoadBitSet_data();
+    void  testEnumTxtLoadBitSet();
     void  testExportImportUtf8();
     void  testExportDecode();
     void  testVariantImport();
@@ -119,6 +122,34 @@ void  UtLocal::testXStringMapFuzz()
 
 
 //// N6: with option AnyKey a key ending in '|' (not a frame) round trips
+//// L34: EnumTxt::loadBitSet() returns true for a valid bit set, false for an invalid one
+void  UtLocal::testEnumTxtLoadBitSet_data()
+{
+    QTest::addColumn<QString>("bitSet");
+    QTest::addColumn<bool>("isOk");
+    QTest::addColumn<int>("subEnums");
+    QTest::newRow("flags")       << "B0=Flag1 B5=Flag2 0=None 0x21=FlagAll" << true << 0;
+    QTest::newRow("subEnum")     << "B0=Read B3=Create 0=None SE6:B1=AllowLev E0=Low E1=Mid E2=High" << true << 1;
+    QTest::newRow("subEnumMid")  << "SE6:B1=Lev E0=Low E1=High B4=Flag" << true << 1;
+    QTest::newRow("empty")       << "" << true << 0;
+    QTest::newRow("unknownKey")  << "B0=A X1=Bad" << false << -1;
+    QTest::newRow("orphanE")     << "E1=Orphan" << false << -1;
+    QTest::newRow("badBitPos")   << "Bx=Bad" << false << -1;
+}
+
+
+void  UtLocal::testEnumTxtLoadBitSet()
+{
+    QFETCH( QString, bitSet);
+    QFETCH( bool, isOk);
+    QFETCH( int, subEnums);
+    Arn::EnumTxt  etxt( true);
+    QCOMPARE( etxt.loadBitSet( bitSet), isOk);
+    if (subEnums >= 0)
+        QCOMPARE( etxt.subEnumCount(), subEnums);
+}
+
+
 void  UtLocal::testXStringMapAnyKeyPipe()
 {
     typedef XStringMap::Options  Opt;

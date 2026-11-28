@@ -922,7 +922,7 @@ None of the items needs network input before login. Same constraint as above: fi
 - [x] **M26** Script jobs: the script top level code and `jobInit()` run with no watchdog, an endless loop there hangs the thread for good – [src/ArnScriptJobs.cpp:477](../src/ArnScriptJobs.cpp#L477) – fixed
 
 #### Low
-- [ ] **L34** `EnumTxt::loadBitSet()` always returns false, also for valid input – [src/MQFlags.cpp:680](../src/MQFlags.cpp#L680)
+- [x] **L34** `EnumTxt::loadBitSet()` always returns false, also for valid input – [src/MQFlags.cpp:680](../src/MQFlags.cpp#L680) – fixed
 - [ ] **L35** `EnumTxt::_subEnumMask` is not initialized by the constructors – [src/MQFlags.cpp:63](../src/MQFlags.cpp#L63)
 - [ ] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212)
 - [ ] **L37** `ArnDiscoverRemote::startUseNewServer()` inverted null check: a second call keeps the old server listening, the new one fails to start – [src/ArnDiscoverRemote.cpp:134](../src/ArnDiscoverRemote.cpp#L134)
@@ -961,6 +961,7 @@ None of the items needs network input before login. Same constraint as above: fi
 #### L34 – loadBitSet always returns false
 [src/MQFlags.cpp:638-683](../src/MQFlags.cpp#L638): the loop runs `xsm.size() + 1` times. In the extra round the key is empty (`c = ' '`) and ends in the final `else { retVal = false; }`. Every `E…` sub enum entry also reaches that `else` after being handled in the `if (subEnumTxt)` block. So the documented "returns true if successful" ([src/ArnInc/MQFlags.hpp:631](../src/ArnInc/MQFlags.hpp#L631)) never happens. The test ([tests/ArnUtest1/ArnUtest1.cpp:201](../tests/ArnUtest1/ArnUtest1.cpp#L201)) doesn't check the return value.
 **Fix:** don't reach the final `else` for the extra round and for a handled `E` key (e.g. `continue` after the E case, stop at `i == xsm.size()` after closing the sub enum). Add `QVERIFY( subEtxt1.loadBitSet(...))` to the test. **Verdict:** Confirmed.
+**Done:** a handled `E` key goes on with the next key (`continue`), and the extra round stops after closing a pending sub enum, so neither reaches the final `else`. An unknown key, an `E` key without a sub enum and a bad number or bit position still give false. Tests: `testMQFlagsText` (ArnUtest1) now checks the result of its round trip load, and the new `UtLocal::testEnumTxtLoadBitSet` (ArnUtest1) has valid sets (flags only, with a sub enum, a flag after a sub enum, empty) and invalid ones. Before the fix all valid rows and `testMQFlagsText` gave false.
 
 #### L35 – Uninitialized `_subEnumMask`
 [src/MQFlags.cpp:63-84](../src/MQFlags.cpp#L63): neither constructor sets `_subEnumMask`, only `clear()` does ([:595](../src/MQFlags.cpp#L595)). The `MQ_DECLARE_*` statics are zero initialized, and `loadEnumSet()` / `loadBitSet()` call `clear()` first, so these are ok. A user `EnumTxt  flags( true)` filled with `setTxt()` / `addSubEnum()` reads garbage in `addFlagsTo()`, `flagsToStringList()` and `flagsFromStringList()` (flags skipped or taken as sub enum bits); `addSubEnumAny()` ORs into the garbage.
