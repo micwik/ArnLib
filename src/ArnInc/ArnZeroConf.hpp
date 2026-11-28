@@ -579,6 +579,7 @@ signals:
 
 private:
     void  init();
+    void  registerFailed( int errCode);
 
     QString  _currentServiceName;
 };

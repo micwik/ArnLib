@@ -270,7 +270,9 @@ inline int  utRunTests( const QList<QObject*>& tests, int argc, char* argv[],
 
 //// Test-only access to ArnLib internals, see UtestPeek.cpp
 #ifdef ARNUTEST3
+class ArnZeroConfB;
 class ArnZeroConfBrowser;
+class ArnZeroConfRegister;
 #endif
 namespace UtPeek {
 bool  remoteRegexSafe( const QByteArray& pattern);
@@ -283,6 +285,8 @@ void  clientQueueNumNearMax( ArnClient* client);
 #ifdef ARNUTEST3
 void  zeroConfBrowseUpdate( ArnZeroConfBrowser* browser, bool isAdded, const QString& name,
                             const QString& domain);
+void  zeroConfRegisterFailed( ArnZeroConfRegister* reg, int errCode);
+bool  zeroConfHasRef( ArnZeroConfB* zc);
 #endif
 }
 

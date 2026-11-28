@@ -692,7 +692,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L26** ZeroConf browser drops a service that goes away on one interface but is still on another – [src/ArnZeroConf.cpp:1031](../src/ArnZeroConf.cpp#L1031)
 - [x] **L27** Persist `pv_touch` on an item without a file replaces its live value with the empty file content – [src/ArnPersist.cpp:1153](../src/ArnPersist.cpp#L1153)
 - [x] **L28** `~ArnClient` emits `connectionStatusChanged()` / `tcpDisConnected()` while its private data is being deleted – [src/ArnClient.cpp:149](../src/ArnClient.cpp#L149)
-- [ ] **L29** `ArnZeroConfRegister`: a registration error reported by the callback leaves the service ref and notifier allocated – [src/ArnZeroConf.cpp:521](../src/ArnZeroConf.cpp#L521)
+- [x] **L29** `ArnZeroConfRegister`: a registration error reported by the callback leaves the service ref and notifier allocated – [src/ArnZeroConf.cpp:521](../src/ArnZeroConf.cpp#L521)
 
 #### Nits
 - [ ] **N1** `XStringMap` copy constructor and `operator=` don't copy the options – [src/ArnXStringMap.cpp:60](../src/ArnXStringMap.cpp#L60)
@@ -796,6 +796,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L29 – ZeroConf register error after start
 [src/ArnZeroConf.cpp:504-525](../src/ArnZeroConf.cpp#L504), [:418-421](../src/ArnZeroConf.cpp#L418), [:487-501](../src/ArnZeroConf.cpp#L487): after a successful `DNSServiceRegister()` the state is Registering with `_sdRef` and `_notifier`. If the callback then reports an error (e.g. name conflict with `noAutoRename`), it only sets the state to None. `releaseService()` and the destructor skip the release for state None, so the service ref and the socket notifier leak. A new `registerService()` overwrites `_sdRef` and creates a second notifier.
 **Fix:** in the error branch of the callback, release (`delete _notifier`, `DNSServiceRefDeallocate`), or let `releaseService()` check `_sdRef` instead of the state. **Verdict:** Confirmed.
+**Done:** the callback error branch is now `ArnZeroConfRegister::registerFailed()`, which releases the notifier and service ref before emitting `registrationError()`; `releaseService()` also clears `_sdRef`. Avahi refuses no-auto-rename already at start (error -65544), so the test drives the error via `UtPeek::zeroConfRegisterFailed()` (ArnUtest3).
 
 #### Nits
 - **N1** [src/ArnXStringMap.cpp:60-94](../src/ArnXStringMap.cpp#L60): the copy constructor and `operator=` copy keys, values and size, but not `_options` (Frame, NullTilde, RepeatLen, AnyKey). A copy then encodes with default options. Copy `_options` too. (Also `_hasBinCode` is uninitialized in a copy, but it is set before use.)

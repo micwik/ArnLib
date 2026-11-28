@@ -88,6 +88,23 @@ void  zeroConfBrowseUpdate( ArnZeroConfBrowser* browser, bool isAdded, const QSt
 {
     browser->serviceUpdate( isAdded, name, domain);
 }
+
+
+//// A register error as from the dns_sd callback after a started register
+void  zeroConfRegisterFailed( ArnZeroConfRegister* reg, int errCode)
+{
+    reg->registerFailed( errCode);
+}
+
+
+//// True if the zero config object still has a dns_sd service ref or socket notifier
+bool  zeroConfHasRef( ArnZeroConfB* zc)
+{
+#ifndef MDNS_INTERN
+    if (zc->_notifier)  return true;
+#endif
+    return zc->_sdRef != arnNullptr;
+}
 #endif
 
 }  // UtPeek::

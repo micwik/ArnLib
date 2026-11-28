@@ -57,6 +57,7 @@ private slots:
     void  testZeroConfTxt();
     void  testZeroConfRegisterBrowseResolve();
     void  testZeroConfBrowseMultiIface();
+    void  testZeroConfRegisterErrorAfterStart();
     void  testDiscoverAdvertiseBrowse();
     void  testDiscoverConnectorDirectHost();
 };
@@ -209,6 +210,34 @@ void  UtDiscover::testZeroConfBrowseMultiIface()
 
     UtPeek::zeroConfBrowseUpdate( &browser, false, name, "local.");  // Extra remove, ignored
     QCOMPARE( spyRem.count(), 1);
+}
+
+
+//// L29: a register error after start frees the service ref, a new register works
+//// (avahi refuses e.g. no auto rename already at start, so the error comes as from the callback)
+void  UtDiscover::testZeroConfRegisterErrorAfterStart()
+{
+    const QString  type = "utarn";
+    const QString  name = utServiceName("regerr");
+
+    ArnZeroConfRegister  reg( name, type, 5001);
+    QSignalSpy  spyReg( &reg, SIGNAL(registered(QString)));
+    QSignalSpy  spyErr( &reg, SIGNAL(registrationError(int)));
+    reg.registerService();
+    QVERIFY( UtPeek::zeroConfHasRef( &reg));  // Started, has service ref and notifier
+
+    UtPeek::zeroConfRegisterFailed( &reg, -65548);  // E.g. name conflict reported by the callback
+    QCOMPARE( spyErr.count(), 1);
+    QVERIFY( reg.state().is( ArnZeroConf::State::None));
+    QVERIFY( !UtPeek::zeroConfHasRef( &reg));  // Service ref and notifier released
+
+    reg.setServiceName( name + "-2");
+    reg.registerService();
+    QTRY_VERIFY_WITH_TIMEOUT( spyReg.count() + spyErr.count() > 1, 3000);
+    if (spyReg.isEmpty())
+        QSKIP("No mDNS daemon, service registration failed");
+    QVERIFY( reg.state().is( ArnZeroConf::State::Registered));
+    reg.releaseService();
 }
 
 

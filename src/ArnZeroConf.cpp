@@ -496,6 +496,7 @@ void  ArnZeroConfRegister::releaseService()
         _notifier = arnNullptr;
 #endif
         DNSServiceRefDeallocate( _sdRef);
+        _sdRef = arnNullptr;
         _state = ArnZeroConf::State::None;
     }
 }
@@ -519,9 +520,18 @@ void DNSSD_API  ArnZeroConfIntern::registerServiceCallback(
         emit self->registered( servName);
     }
     else {
-        self->_state = ArnZeroConf::State::None;
-        emit self->registrationError( errCode);
+        self->registerFailed( errCode);
     }
+}
+
+
+//// Error reported after a started register, free its service ref before telling (a new register can follow)
+void  ArnZeroConfRegister::registerFailed( int errCode)
+{
+    if (state().isAny( ArnZeroConf::State::Register))
+        releaseService();  // Frees notifier and service ref, state None
+    _state = ArnZeroConf::State::None;
+    emit registrationError( errCode);
 }
 
 
