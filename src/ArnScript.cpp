@@ -232,7 +232,7 @@ ArnItemJs::ArnItemJs( const QString& path, QObject* parent)
 
 
 ArnItemJs::ArnItemJs( const QJSValue& itemTemplate, const QString& path, QObject* parent)
-    : ArnItem( arnItemFromJsValue( itemTemplate, *this), path, parent)
+    : ArnItem( arnItemFromJsValue( itemTemplate), path, parent)  // this is not constructed yet
 {
     _path = path;
     init();
@@ -414,11 +414,12 @@ void ArnDepJs::startMonitor()
 }
 
 
-const ArnItem& ArnItemJs::arnItemFromJsValue( const QJSValue& jsValue, QObject& defParent)
+const ArnItem&  ArnItemJs::arnItemFromJsValue( const QJSValue& jsValue)
 {
-    // When jsValue not contains an ArnItem, return a fresh ArnItem owned by defParent
-    const ArnItem* arnItem = qobject_cast<const ArnItem*>( jsValue.toQObject());
-    return arnItem ? *arnItem : *new ArnItem( &defParent);
+    // When jsValue not contains an ArnItem, return a shared non template ArnItem (only read)
+    static const ArnItem*  noTemplate = new ArnItem;  // Never deleted, no exit order problems
+    const ArnItem*  arnItem = qobject_cast<const ArnItem*>( jsValue.toQObject());
+    return arnItem ? *arnItem : *noTemplate;
 }
 
 #else

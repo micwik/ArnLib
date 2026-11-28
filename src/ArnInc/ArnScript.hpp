@@ -175,7 +175,7 @@ signals:
 
 private:
     void init();
-    const ArnItem& arnItemFromJsValue( const QJSValue& jsValue, QObject& defParent);
+    static const ArnItem&  arnItemFromJsValue( const QJSValue& jsValue);
 
     QString  _path;
     int  _variantType = 0;

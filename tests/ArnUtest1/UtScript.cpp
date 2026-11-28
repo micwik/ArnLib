@@ -49,6 +49,7 @@ private slots:
     void  testScriptArnInterface();
     void  testScriptChanged();
     void  testScriptTemplate();
+    void  testScriptTemplateNotItem();
     void  testScriptAddObject();
     void  testScriptError();
     void  testScriptJob();
@@ -141,6 +142,21 @@ void  UtScript::testScriptTemplate()
     QCOMPARE( scr.globalProperty("isSave").toBool(), true);
     ArnItem  chk("/ut/scr/tpl/v");
     QVERIFY( chk.isSaveMode());
+}
+
+
+//// L17: a template that is not an ArnItem logs an error, no fallback item is left as a child
+void  UtScript::testScriptTemplateNotItem()
+{
+    for (int i = 0; i < 2; ++i) {  // Second time uses the same fallback
+        UtErrCatch  err;
+        ArnScript  scr;
+        QVERIFY( scr.evaluate("var it = new ArnItem( 5, '/ut/scr/tplbad/v');", "UtScriptTemplateNotItem"));
+        QVERIFY( err.count( ArnError::CreateError) >= 1);  // "Should be template"
+        ArnItemJs*  it = qobject_cast<ArnItemJs*>( scr.globalProperty("it").toQObject());
+        QVERIFY( it);
+        QVERIFY( it->children().isEmpty());
+    }
 }
 
 

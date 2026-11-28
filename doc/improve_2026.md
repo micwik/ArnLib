@@ -511,7 +511,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421) – fixed
 - [x] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120) – fixed
 - [x] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398) – fixed
-- [ ] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235)
+- [x] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235) – fixed
 
 ### Details (Review 2)
 
@@ -654,6 +654,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L17 – ArnItemJs template constructor
 [src/ArnScript.cpp:234-239](../src/ArnScript.cpp#L234), helper [:417](../src/ArnScript.cpp#L417): `ArnItem( arnItemFromJsValue( itemTemplate, *this), path, parent)` runs before the QObject base of `this` is constructed. When the JS value is not an ArnItem, `new ArnItem( &defParent)` gives it this unconstructed object as parent (undefined behaviour), and the item is kept as a useless child.
 **Fix:** use a function-static non-template `ArnItem` as fallback (the constructor only reads it and logs "Should be template"), no parent needed. **Verdict:** Confirmed.
+**Done:** `arnItemFromJsValue()` is now a static helper without the parent argument (also no member call on the unconstructed `this`); for a non `ArnItem` JS value it returns one shared, never deleted, unopened `ArnItem`, which is only read.
+**Tests:** ArnUtest1 `UtScript::testScriptTemplateNotItem`: JS `new ArnItem( 5, path)` (twice) logs `CreateError` ("Should be template") and the new item has no children. On the old code it crashes with SIGSEGV.
 
 ### Suggested order (Review 2)
 1. **M15, M16, L10, M19, L11, L15, L16**: one-line fixes.
