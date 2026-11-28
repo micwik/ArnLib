@@ -73,6 +73,7 @@ ArnPipe::ArnPipe( const QString& path, QObject* parent)
 ArnPipe::ArnPipe( ArnPipePrivate& dd, QObject* parent)
     : ArnItemB( dd, parent)
 {
+    init();
 }
 
 
