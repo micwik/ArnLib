@@ -52,6 +52,7 @@ private slots:
     void  testScriptAddObject();
     void  testScriptError();
     void  testScriptJob();
+    void  testScriptJobPrioZero();
     void  testScriptJobWatchdog();
 };
 
@@ -202,6 +203,30 @@ void  UtScript::testScriptJob()
 
     QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt("/ut/scr/job/v"), 7, 3000);
     QCOMPARE( ArnM::valueString("/ut/scr/job/name"), QString("UtJob"));
+}
+
+
+//// L16: a job added with priority 0 runs, the scheduling doesn't divide by zero
+void  UtScript::testScriptJobPrioZero()
+{
+    UtJobFactory  factory;
+    ArnScriptJobs  jobs;
+    jobs.setFactory( &factory);
+    ArnScriptJobControl*  ctrl = new ArnScriptJobControl( &jobs);
+    ctrl->setName("UtJobPrio0");
+    ctrl->setScript(
+        "var n = 0;"
+        "function jobInit() {}"
+        "function jobEnter() {"
+        "  n++;"
+        "  arn.setIntNum('/ut/scr/prio0/n', n);"
+        "  job.yield();"
+        "}"
+        "function jobLeave() {}");
+    jobs.addJob( ctrl, 0);
+    jobs.start( ArnScriptJobs::Type::Cooperative);
+
+    QTRY_VERIFY_WITH_TIMEOUT( ArnM::valueInt("/ut/scr/prio0/n") >= 3, 3000);  // Several job switches
 }
 
 

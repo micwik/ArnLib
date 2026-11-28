@@ -321,7 +321,7 @@ void  ArnScriptJobs::addJob( ArnScriptJobControl *jobConfig, int prio)
     if (!jobConfig)  return;
 
     JobSlot  jobSlot;
-    jobSlot.startPrio = prio;
+    jobSlot.startPrio = qMax( 1, prio);  // 1 is highest, also avoids division by 0
     jobSlot.jobConfig = jobConfig;
     _idToSlot.insert( jobConfig->id(), _jobSlots.size());
     _jobSlots += jobSlot;

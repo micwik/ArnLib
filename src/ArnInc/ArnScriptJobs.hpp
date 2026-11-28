@@ -170,6 +170,12 @@ public:
         MQ_DECLARE_ENUM( Type)
     };
     explicit ArnScriptJobs( QObject* parent = arnNullptr);
+
+    //! Add a job
+    /*! \param[in] jobConfig is the job to add
+     *  \param[in] prio is the cooperative priority, 1 is highest, larger values run less often.
+     *                  Values below 1 are taken as 1.
+     */
     void  addJob( ArnScriptJobControl* jobConfig, int prio = 1);
     void  setFactory( ArnScriptJobFactory* jobFactory);
     void  start( Type type = Type::Cooperative);

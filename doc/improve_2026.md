@@ -510,7 +510,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **L13** `ArnClient::onCommandDelete()` holds its mutex across `destroyLink()`: possible self-deadlock – [src/ArnClient.cpp:1110](../src/ArnClient.cpp#L1110) – fixed
 - [x] **L14** Mount point paths compared without a trailing `/` – [src/ArnClient.cpp:421](../src/ArnClient.cpp#L421) – fixed
 - [x] **L15** `ArnPersist::sapiRm` uses the raw path for the persist map, the file can come back – [src/ArnPersist.cpp:1120](../src/ArnPersist.cpp#L1120) – fixed
-- [ ] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398)
+- [x] **L16** `ArnScriptJobs::addJob(cfg, 0)` gives a division by zero – [src/ArnScriptJobs.cpp:398](../src/ArnScriptJobs.cpp#L398) – fixed
 - [ ] **L17** ArnItemJs template constructor parents a fallback item to the `this` under construction – [src/ArnScript.cpp:235](../src/ArnScript.cpp#L235)
 
 ### Details (Review 2)
@@ -648,6 +648,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 #### L16 – Job priority 0
 [src/ArnScriptJobs.cpp:396-400](../src/ArnScriptJobs.cpp#L396): `curPrio -= 100 / startPrio` divides by zero for `addJob( cfg, 0)` (SIGFPE in cooperative mode after the first job switch). Negative priorities also give odd scheduling.
 **Fix:** clamp `prio` to at least 1 in `addJob()` and document it. **Verdict:** Confirmed.
+**Done:** `addJob()` stores `qMax( 1, prio)`; `addJob()` is documented in `ArnScriptJobs.hpp` (1 is highest, larger values run less often, below 1 is taken as 1).
+**Tests:** ArnUtest1 `UtScript::testScriptJobPrioZero`: a cooperative job added with prio 0 runs `jobEnter()` at least 3 times (several job switches). On the old code the test crashes with SIGFPE.
 
 #### L17 – ArnItemJs template constructor
 [src/ArnScript.cpp:234-239](../src/ArnScript.cpp#L234), helper [:417](../src/ArnScript.cpp#L417): `ArnItem( arnItemFromJsValue( itemTemplate, *this), path, parent)` runs before the QObject base of `this` is constructed. When the JS value is not an ArnItem, `new ArnItem( &defParent)` gives it this unconstructed object as parent (undefined behaviour), and the item is kept as a useless child.
