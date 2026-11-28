@@ -687,8 +687,8 @@ void  ArnRpc::pipeInput( const QByteArray& data)
 
     if (sender() && (sender() != d->_pipe))  return;  // Queued from an old replaced pipe
 
-    if (Arn::debugRPC)  qDebug() << "Rpc pipeInput: path=" << d->_pipe->path()
-                                 << " itemId=" << d->_pipe->itemId() << " data=" << data;
+    if (Arn::debugRPC)  qDebug() << "Rpc pipeInput: path=" << (d->_pipe ? d->_pipe->path() : QString())
+                                 << " itemId=" << (d->_pipe ? d->_pipe->itemId() : 0) << " data=" << data;
 
     if (!d->_receiver) {
         errorLog( QString(tr("Can't invoke method: receiver=0")), ArnError::RpcReceiveError);

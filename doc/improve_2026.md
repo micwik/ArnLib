@@ -699,7 +699,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - [x] **N2** `$heartbeat off` is also handled as a received heartbeat (missing `else`) – [src/ArnRpc.cpp:1241](../src/ArnRpc.cpp#L1241)
 - [x] **N3** `ArnServer::start()` called again connects `newConnection()` once more – [src/ArnServer.cpp:296](../src/ArnServer.cpp#L296)
 - [x] **N4** `ArnPipe( ArnPipePrivate&, ...)` constructor doesn't call `init()`, so no pipe mode – [src/ArnPipe.cpp:73](../src/ArnPipe.cpp#L73)
-- [ ] **N5** With `Arn::debugRPC`, `pipeInput()` and `destroyPipe()` dereference a possibly null `_pipe` – [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677)
+- [x] **N5** With `Arn::debugRPC`, `pipeInput()` and `destroyPipe()` dereference a possibly null `_pipe` – [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677)
 
 ### Details (Review 3)
 
@@ -803,7 +803,7 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 - **N2** [src/ArnRpc.cpp:1237-1255](../src/ArnRpc.cpp#L1237): `if (time == "off") {...}` is followed by `if (time == "off1")` instead of `else if`, so `off` ends in the final `else` and emits `heartBeatReceived()` (and may set heartbeat ok). **Done:** `else if`.
 - **N3** [src/ArnServer.cpp:293-297](../src/ArnServer.cpp#L293): each successful `start()` connects `newConnection()` again. After a stop/start, each connection runs `tcpConnection()` twice and the second logs "Server socket is null". Use `Qt::UniqueConnection` or connect in the constructor. **Done:** there is no stop, and a second `start()` failed in `listen()` with a misleading "Failed start" log. Now `start()` when already started logs `AlreadyOpen` and returns, so `newConnection()` is connected once; documented (one start per server, a failed start can be retried).
 - **N4** [src/ArnPipe.cpp:73-76](../src/ArnPipe.cpp#L73): the protected `ArnPipe( ArnPipePrivate&, QObject*)` constructor doesn't call `init()`, so a derived pipe is not in pipe mode. No user today. **Done:** it calls `init()` like the other constructors.
-- **N5** [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677), [:1429](../src/ArnRpc.cpp#L1429): the `Arn::debugRPC` lines use `d->_pipe->path()`. `pipeInput()` is a queued slot and can run after the pipe is gone (null `_pipe`). Debug builds only.
+- **N5** [src/ArnRpc.cpp:677](../src/ArnRpc.cpp#L677), [:1429](../src/ArnRpc.cpp#L1429): the `Arn::debugRPC` lines use `d->_pipe->path()`. `pipeInput()` is a queued slot and can run after the pipe is gone (null `_pipe`). Debug builds only. **Done:** both debug lines guard a null `_pipe` (`destroyPipe()` in L22).
 
 ### Suggested order (Review 3)
 1. **M21, L18, L19, L20**: small guards, remote or UB; add tests (named-arg call with unregistered type, fake server rounds and `Rls`).
@@ -811,6 +811,8 @@ Same constraint as above: fixes must work with Qt 4, 5 and 6.
 3. **M22, L21**: value conversion fixes, with item tests.
 4. **M23, L22, L23, L28, L29**: lifetime and connection cleanup.
 5. **L24, L25, L26, L27** and the nits.
+
+All Review 3 items are done.
 
 ---
 
