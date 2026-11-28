@@ -66,6 +66,7 @@ EnumTxt::EnumTxt( const QMetaObject* metaObj, bool isFlag, const _InitEnumTxt* i
     _metaObj    = metaObj;
     _txtStore   = arnNullptr;
     _subEnumTab = arnNullptr;
+    _subEnumMask = 0;
     _isFlag     = isFlag;
     _name       = name;
     setupFromMetaObject();
@@ -79,6 +80,7 @@ EnumTxt::EnumTxt( bool isFlag, const QString& name)
     _metaObj    = arnNullptr;
     _txtStore   = arnNullptr;
     _subEnumTab = arnNullptr;
+    _subEnumMask = 0;
     _isFlag     = isFlag;
     _name       = name.toUtf8();
 }

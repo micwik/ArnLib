@@ -17,6 +17,8 @@
 #include <QSet>
 #include <QDataStream>
 #include <QElapsedTimer>
+#include <new>
+#include <cstring>
 
 using Arn::XStringMap;
 
@@ -42,6 +44,7 @@ private slots:
     void  testXStringMapAnyKeyPipe();
     void  testEnumTxtLoadBitSet_data();
     void  testEnumTxtLoadBitSet();
+    void  testEnumTxtInitSubEnumMask();
     void  testExportImportUtf8();
     void  testExportDecode();
     void  testVariantImport();
@@ -147,6 +150,22 @@ void  UtLocal::testEnumTxtLoadBitSet()
     QCOMPARE( etxt.loadBitSet( bitSet), isOk);
     if (subEnums >= 0)
         QCOMPARE( etxt.subEnumCount(), subEnums);
+}
+
+
+//// L35: a constructed (not loaded) EnumTxt has no sub enum bits, also in garbage memory
+void  UtLocal::testEnumTxtInitSubEnumMask()
+{
+    alignas(Arn::EnumTxt) unsigned char  buf[ sizeof(Arn::EnumTxt)];
+    std::memset( buf, 0xFF, sizeof(buf));  // Garbage as in uninitialized heap or stack memory
+    Arn::EnumTxt*  etxt = new (buf) Arn::EnumTxt( true);  // Not loaded, no clear()
+    etxt->setTxt("Read", 1, 0);
+    etxt->setTxt("Write", 2, 0);
+    QString  txt = etxt->flagsToString( 3);
+    int  val = etxt->flagsFromString("Write");
+    etxt->~EnumTxt();
+    QCOMPARE( txt, QString("Read | Write"));
+    QCOMPARE( val, 2);
 }
 
 

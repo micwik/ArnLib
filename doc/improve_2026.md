@@ -923,7 +923,7 @@ None of the items needs network input before login. Same constraint as above: fi
 
 #### Low
 - [x] **L34** `EnumTxt::loadBitSet()` always returns false, also for valid input – [src/MQFlags.cpp:680](../src/MQFlags.cpp#L680) – fixed
-- [ ] **L35** `EnumTxt::_subEnumMask` is not initialized by the constructors – [src/MQFlags.cpp:63](../src/MQFlags.cpp#L63)
+- [x] **L35** `EnumTxt::_subEnumMask` is not initialized by the constructors – [src/MQFlags.cpp:63](../src/MQFlags.cpp#L63) – fixed
 - [ ] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212)
 - [ ] **L37** `ArnDiscoverRemote::startUseNewServer()` inverted null check: a second call keeps the old server listening, the new one fails to start – [src/ArnDiscoverRemote.cpp:134](../src/ArnDiscoverRemote.cpp#L134)
 - [ ] **L38** Script job config: the QJSEngine workaround is under `#ifdef ARN_JSENGINE` (always defined), and values are not escaped (`"`, `\`, newline break the job) – [src/ArnScriptJob.cpp:155](../src/ArnScriptJob.cpp#L155)
@@ -966,6 +966,7 @@ None of the items needs network input before login. Same constraint as above: fi
 #### L35 – Uninitialized `_subEnumMask`
 [src/MQFlags.cpp:63-84](../src/MQFlags.cpp#L63): neither constructor sets `_subEnumMask`, only `clear()` does ([:595](../src/MQFlags.cpp#L595)). The `MQ_DECLARE_*` statics are zero initialized, and `loadEnumSet()` / `loadBitSet()` call `clear()` first, so these are ok. A user `EnumTxt  flags( true)` filled with `setTxt()` / `addSubEnum()` reads garbage in `addFlagsTo()`, `flagsToStringList()` and `flagsFromStringList()` (flags skipped or taken as sub enum bits); `addSubEnumAny()` ORs into the garbage.
 **Fix:** `_subEnumMask = 0;` in both constructors. **Verdict:** Confirmed (UB for a non static EnumTxt that is not loaded).
+**Done:** both constructors set `_subEnumMask = 0`. Test `UtLocal::testEnumTxtInitSubEnumMask` (ArnUtest1): an `EnumTxt( true)` constructed in memory filled with 0xFF, with flags added by `setTxt()`; before the fix `flagsToString()` gave "" (every flag taken as a sub enum bit) instead of "Read | Write".
 
 #### L36 – EnumTxt implicit copy
 [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212), members [:722-728](../src/ArnInc/MQFlags.hpp#L722): `EnumTxt` has no copy constructor or `operator=`. A copy shares `_txtStore` and `_subEnumTab` (owned raw pointers, also sub enums with `_isLocalOwn`), and both destructors delete them: double delete. The copied `_enumTxtTab` also points into the other's text store. Same kind as H3.
