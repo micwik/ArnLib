@@ -589,7 +589,12 @@ void  ArnScriptJobControl::loadScriptFile( const QString& fileName)
     if (fileName.isEmpty())  return;
 
     QFile  file( fileName);
-    file.open( QIODevice::ReadOnly);
+    if (!file.open( QIODevice::ReadOnly)) {  // Keep the current script, no empty restart
+        QString  errTxt = "Can't open script file: " + fileName + " " + file.errorString();
+        ArnM::errorLog( errTxt, ArnError::NotFound);
+        emit errorText( errTxt);
+        return;
+    }
 
     setName( QFileInfo( file).baseName());
     setScript( file.readAll());

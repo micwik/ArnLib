@@ -52,6 +52,7 @@ private slots:
     void  testScriptTemplateNotItem();
     void  testScriptAddObject();
     void  testScriptError();
+    void  testScriptFileMissing();
     void  testScriptJob();
     void  testScriptJobConfigText();
     void  testScriptJobPrioZero();
@@ -197,6 +198,32 @@ void  UtScript::testScriptError()
     QVERIFY( scr.evaluate("print('hello from js');", "UtScriptPrint"));
     QVERIFY( err.contains("hello from js"));
     QVERIFY( err.count( ArnError::Info) >= 1);
+}
+
+
+//// N13: a missing script file is an error, not an empty script (a job keeps its script)
+void  UtScript::testScriptFileMissing()
+{
+    const QString  missing = "/nonexistent/ut_missing.js";
+    UtErrCatch  err;
+    ArnScript  scr;
+    QSignalSpy  spyErr( &scr, SIGNAL(errorText(QString)));
+    QVERIFY( !scr.evaluateFile( missing));
+    QCOMPARE( err.count( ArnError::NotFound), 1);
+    QVERIFY( err.contains("ut_missing.js"));
+    QCOMPARE( spyErr.count(), 1);
+
+    ArnScriptJobControl  ctrl;
+    ctrl.setName("Keep");
+    ctrl.setScript("var a = 1;");
+    QSignalSpy  spyChg( &ctrl, SIGNAL(scriptChanged(int)));
+    QSignalSpy  spyCtrlErr( &ctrl, SIGNAL(errorText(QString)));
+    ctrl.loadScriptFile( missing);
+    QCOMPARE( ctrl.name(), QString("Keep"));
+    QCOMPARE( ctrl.script(), QByteArray("var a = 1;"));
+    QCOMPARE( spyChg.count(), 0);
+    QCOMPARE( spyCtrlErr.count(), 1);
+    QCOMPARE( err.count( ArnError::NotFound), 2);
 }
 
 

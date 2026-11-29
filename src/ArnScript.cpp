@@ -102,7 +102,11 @@ bool  ArnScript::evaluate( const QByteArray& script, const QString& idName, cons
 bool  ArnScript::evaluateFile( const QString& fileName)
 {
     QFile  file( fileName);
-    file.open( QIODevice::ReadOnly);
+    if (!file.open( QIODevice::ReadOnly)) {
+        _idName = fileName;  // errorLog() adds " Script:" + idName
+        errorLog( "Can't open script file: " + file.errorString(), ArnError::NotFound);
+        return false;
+    }
 
     return evaluate( file.readAll(), fileName);
 }
@@ -528,7 +532,11 @@ bool  ArnScript::evaluate( const QByteArray& script, const QString& idName, cons
 bool  ArnScript::evaluateFile( const QString& fileName)
 {
     QFile  file( fileName);
-    file.open( QIODevice::ReadOnly);
+    if (!file.open( QIODevice::ReadOnly)) {
+        _idName = fileName;  // errorLog() adds " Script:" + idName
+        errorLog( "Can't open script file: " + file.errorString(), ArnError::NotFound);
+        return false;
+    }
 
     return evaluate( file.readAll(), fileName);
 }
