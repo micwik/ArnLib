@@ -23,6 +23,7 @@ Done in 4.2
 -----------
 * Adopted to Qt6.9, deprecated Qt APIs replaced by ArnCompat helpers.
   Qt4, Qt5 and Qt6 are still supported.
+* SyncVersion is changed to 5.1.
 * Added security version 2, negotiated with the peer (legacy version 1 still works).
   TLS 1.2 or later with forward secrecy, stretched login key and man in the middle detection.
 * Added own server certificate, ArnServer::loadSslCertificate().
@@ -34,7 +35,12 @@ Done in 4.2
 * Added Arn::textToInt() and Arn::realToInt().
   Real values as text now give an int truncated as for a Real.
 * Destroy of root now destroys all children except /Local/.
+* EnumTxt can no longer be copied (a copy gave a double delete) (L36).
+* EnumTxt bit positions from text are limited to B0..B31 (L42).
+* Cooperative ArnScriptJobs now start when the event loop runs after start().
+* ArnDiscoverRemote::startUseNewServer() can now be called again to restart (L37).
 * Added unit and function tests: ArnUtest1-3, ArnFTest1 and ArnTestAll for all.
+  About 90 % line coverage of the library, see doc/test_coverage.md.
 * Fixed malformed network data reading out of bounds or looping, also before login (C2).
 * Fixed unbounded receive buffer before login (H5).
 * Fixed ArnRpc argument count off by one, reading outside the stack (C3).
@@ -48,6 +54,14 @@ Done in 4.2
 * Fixed hang or deadlock deleting started ArnScriptJobs and at server delete (M23, L13).
 * Fixed persist data loss on I/O errors and at the file to database switch (M6, L32).
 * Fixed ArnClient reconnect loop when connecting again while connected (M24).
+* Fixed script job load, jobInit() and first jobEnter() running without watchdog (M26).
+* Fixed ArnAdaptItem pipe callback value having an export code byte first (M25).
+* Fixed script job config values breaking the job script (L38).
+* Fixed EnumTxt::loadBitSet() always returning false (L34).
+* Fixed atomicOpProvider set before open being lost, e.g. as a QML property (L43).
+* Fixed QML XStringMap toMap() not giving a JS object (L44).
+* Fixed session folders left after ArnServerRemote delete with connected clients (L45).
+* Fixed a missing script file and a failed ArnM::saveToFile() reported as success (N13, N14).
 * Many more bug fixes from code reviews, see doc/improve_2026.md.
 
 Done in 4.1

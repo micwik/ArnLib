@@ -54,7 +54,7 @@
 #include <limits.h>
 #include <limits>
 
-#define ARNSYNCVER  "5.0"
+#define ARNSYNCVER  "5.1"
 
 using Arn::XStringMap;
 
