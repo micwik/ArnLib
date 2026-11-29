@@ -610,7 +610,10 @@ bool  ArnM::saveToFile( const QString& path, const QString& fileName, Arn::Codin
     file.setTextModeEnabled( isText);
 
     QByteArray  data = ArnM::valueByteArray( path);
-    return (file.write( data) >= 0);
+    bool  isOk = (file.write( data) == data.size()) && file.flush();  // E.g. disk full
+    file.close();
+
+    return isOk && (file.error() == QFile::NoError);
 }
 
 
