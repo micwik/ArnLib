@@ -68,6 +68,9 @@ private slots:
 void  UtMonitor::cleanup()
 {
     ArnM::destroyLink("/ut/mon/");
+    //// Zero ref events posted by another thread (worker test) delete the retired links, else the
+    //// next test can't use the path ("Access to retired")
+    QCoreApplication::sendPostedEvents( &ArnM::instance());
 }
 
 

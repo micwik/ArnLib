@@ -551,8 +551,8 @@ void  UtNet::testDeleteListClient()
     stats.clear();
     delete c;
     QTest::qWait( 200);
-    QVERIFY( stats.contains( CS::Disconnected));  // Still signalled
     QVERIFY( !stats.contains( CS::Connecting));   // No reconnect
+    QVERIFY( stats.isEmpty());  // L28: no status signals at all from the destructor
 }
 
 
