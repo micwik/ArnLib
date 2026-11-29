@@ -933,6 +933,7 @@ None of the items needs network input before login. Same constraint as above: fi
 - [x] **L42** `1 << bitPos` with a bit position from text: `B31` and above is undefined behaviour (`B300` is also truncated to 44) – [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661) – fixed
 - [x] **L43** `ArnBasicItem::setAtomicOpProvider()` before open is lost (no link yet), e.g. the QML `atomicOpProvider` property set before `path` – [src/ArnBasicItem.cpp:409](../src/ArnBasicItem.cpp#L409) – fixed (found by the coverage tests)
 - [x] **L44** `XStringMapQml::toMap()` returns a `QMultiMap` as `QVariant`, QML gets no JS object – [src/ArnQml.cpp:453](../src/ArnQml.cpp#L453) – fixed (found by the coverage tests)
+- [x] **L45** `ArnServerRemote` deleted while sessions are connected leaves their `//.sys/Server/Sessions/<addr>/` folders in the Arn tree – [src/ArnServerRemote.cpp:46](../src/ArnServerRemote.cpp#L46) – fixed (found by the coverage tests)
 
 #### Nits
 - [x] **N10** `ArnSapi::open()` calls `addSenderSignals()` before `setMode()`, so `NoDefaultArgs` of this open is not used for the sender signals – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81) – accepted, no change
@@ -1020,6 +1021,14 @@ None of the items needs network input before login. Same constraint as above: fi
 **Where:** `XStringMapQml::toMap()` [src/ArnQml.cpp:453](../src/ArnQml.cpp#L453), [src/ArnInc/ArnQml.hpp:714](../src/ArnInc/ArnQml.hpp#L714).
 **Problem:** it returned `toVariantMap()`, a `QMultiMap` in a `QVariant` (Qt 6), which QML can't convert, so the script got an opaque value without properties.
 **Done:** decided that the QML function returns a `QVariantMap` (a JS object). A repeated key gives its first value, as `value( key)`. The C++ `XStringMap::toVariantMap()` is unchanged. Test `UtQml::testQmlXStringMapMethods` (ArnUtest1).
+
+#### L45 – Session folders left after ArnServerRemote is deleted
+*Found by the coverage tests (2026-11-29), not by the review reading.*
+**Where:** `ArnServerRemoteSession` is a child of `ArnServerRemote` [src/ArnServerRemote.cpp:44-46](../src/ArnServerRemote.cpp#L44); the folder is only removed in `ArnServerRemoteSession::shutdown()` [:297-302](../src/ArnServerRemote.cpp#L297), called when the `ArnServerSession` is destroyed; `~ArnServerRemote()` [:341](../src/ArnServerRemote.cpp#L341) only deletes `d_ptr`.
+**Problem:** when the `ArnServerRemote` is deleted before its sessions end, the remote sessions are deleted as children without `shutdown()`. Their session folder (Chat, Kill, Traffic, UpTime, ...) stays in the Arn tree, and no one updates or removes it later.
+**Impact:** stale session entries for an app that stops or replaces its `ArnServerRemote` while clients are connected (also seen by remote clients browsing `//.sys/Server/Sessions/`). Code that expects one entry per live session miscounts. Reproduced: `UtNet2::testChatAndKill` then `UtNet2::testRemoteKillDone` (ArnUtest2): the second test sees two session folders and fails; it passes when run alone.
+**Fix:** an `~ArnServerRemoteSession()` that destroys `_sessionPath` when not retired (`shutdown()` already clears it).
+**Done:** as suggested. The new `~ArnServerRemoteSession()` ([src/ArnServerRemote.cpp](../src/ArnServerRemote.cpp), declared in `ArnServerRemote.hpp`) destroys the session folder when `shutdown()` has not run. At a normal session end it does nothing, so behaviour is unchanged. The server level values (`ServerUpTime`, `SessionCount`, `SessionNum`) and the `ArnServerSession` itself are not touched. Test `UtNet2::testRemoteDeletedSessionFolder` (ArnUtest2): the remote is deleted while a client is connected, then the session folder must be gone and the client still connected; before the fix the folder stayed. `testChatAndKill` followed by `testRemoteKillDone` now passes too.
 
 #### Nits
 - **N10** [src/ArnSapi.cpp:79-84](../src/ArnSapi.cpp#L79): `addSenderSignals()` uses `d->_mode` (`NoDefaultArgs`, [src/ArnRpc.cpp:452](../src/ArnRpc.cpp#L452)) before `ArnRpc::setMode( mode)`, so the first open uses the default mode and a reopen the previous one. Call `setMode()` first. **Accepted:** no change by decision. The order has no visible effect: the flag only decides whether clone signals (default args) get a dynamic slot, an index based connect to a clone is not mapped to the original signal (Qt maps it only for string connects), and an emit always activates the original, so clone connections never fire. QML signals have no clones.

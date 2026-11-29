@@ -104,6 +104,13 @@ ArnServerRemoteSession::ArnServerRemoteSession( ArnServerSession* arnServerSessi
 }
 
 
+ArnServerRemoteSession::~ArnServerRemoteSession()
+{
+    if (!_sessionPath.isNull())  // Not retired: the remote is deleted before its session ended
+        ArnM::destroyLink( _sessionPath);
+}
+
+
 void  ArnServerRemoteSession::updateSessionValue()
 {
     if (_sessionPath.isNull())  return;  // Retired

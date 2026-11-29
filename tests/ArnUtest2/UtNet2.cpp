@@ -101,6 +101,7 @@ private slots:
     void  testSyncMode();
     void  testNullNotSynced();
     void  testAutoDestroy();
+    void  testRemoteDeletedSessionFolder();
     void  testDestroyGlobalLocal();
     void  testAtomicOpNet();
     void  testBiDirNet();
@@ -807,6 +808,24 @@ void  UtNet2::testHostListServerClose()
     client->close();
     delete client;  client = nullptr;
     QTest::qWait( 50);
+}
+
+
+//// L45: deleting ArnServerRemote while a client is connected removes its session folder
+void  UtNet2::testRemoteDeletedSessionFolder()
+{
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    ArnServerRemote*  remote = new ArnServerRemote;
+    remote->startUseServer( server);
+    newClient();
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT( !sessionPath().isEmpty(), 3000);
+
+    delete remote;  // The session is still connected
+    QTRY_VERIFY_WITH_TIMEOUT( ArnM::items( Arn::pathServerSessions).isEmpty(), 2000);
+    QVERIFY( isConnected());  // The connection itself is not affected
 }
 
 

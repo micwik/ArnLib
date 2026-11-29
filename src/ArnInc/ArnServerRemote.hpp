@@ -65,6 +65,7 @@ public:
     typedef ArnServerRemoteSessionKillMode  KillMode;
 
     ArnServerRemoteSession( ArnServerSession* arnServerSession, ArnServerRemote* arnServerRemote);
+    virtual ~ArnServerRemoteSession();
 
 signals:
 
