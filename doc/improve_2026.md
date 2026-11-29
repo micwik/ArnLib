@@ -932,6 +932,7 @@ None of the items needs network input before login. Same constraint as above: fi
 - [x] **L41** `ArnSapiQml` without a parent (QML root object) gives `addSenderSignals()` a null receiver, crash – [src/ArnQml.cpp:400](../src/ArnQml.cpp#L400) – accepted, no change
 - [x] **L42** `1 << bitPos` with a bit position from text: `B31` and above is undefined behaviour (`B300` is also truncated to 44) – [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661) – fixed
 - [x] **L43** `ArnBasicItem::setAtomicOpProvider()` before open is lost (no link yet), e.g. the QML `atomicOpProvider` property set before `path` – [src/ArnBasicItem.cpp:409](../src/ArnBasicItem.cpp#L409) – fixed (found by the coverage tests)
+- [x] **L44** `XStringMapQml::toMap()` returns a `QMultiMap` as `QVariant`, QML gets no JS object – [src/ArnQml.cpp:453](../src/ArnQml.cpp#L453) – fixed (found by the coverage tests)
 
 #### Nits
 - [x] **N10** `ArnSapi::open()` calls `addSenderSignals()` before `setMode()`, so `NoDefaultArgs` of this open is not used for the sender signals – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81) – accepted, no change
@@ -1013,6 +1014,12 @@ None of the items needs network input before login. Same constraint as above: fi
 **Problem:** the flag is kept on the link only. Before open there is no link, so the call does nothing and the getter gives false. QML sets properties in declaration order, so `ArnItem { atomicOpProvider: true; path: ... }` never became a provider. The other modes are kept on the item and moved to the link at open, this one was not.
 **Impact:** `addValue()` / `setBits()` on the requester side of such a bidir item are not done by the intended provider (sent on, or done on the wrong side).
 **Done:** decided to keep the call before open and apply it at open: a new item bit `_isAtomicOpProvider` (ArnBasicItemPrivate) is set by `setAtomicOpProvider()`, given to the link in `setupOpenItem()`, and returned by `isAtomicOpProvider()` while not open. Behaviour for an open item is unchanged. Tests: `UtItem::testAtomicOpProviderBeforeOpen` (ArnUtest1) and `UtQml::testQmlItemModes`; before the fix the getter was false and the link was not a provider.
+
+#### L44 – XStringMapQml::toMap gives no JS object
+*Found by the coverage tests (2026-11-29), not by the review reading.*
+**Where:** `XStringMapQml::toMap()` [src/ArnQml.cpp:453](../src/ArnQml.cpp#L453), [src/ArnInc/ArnQml.hpp:714](../src/ArnInc/ArnQml.hpp#L714).
+**Problem:** it returned `toVariantMap()`, a `QMultiMap` in a `QVariant` (Qt 6), which QML can't convert, so the script got an opaque value without properties.
+**Done:** decided that the QML function returns a `QVariantMap` (a JS object). A repeated key gives its first value, as `value( key)`. The C++ `XStringMap::toVariantMap()` is unchanged. Test `UtQml::testQmlXStringMapMethods` (ArnUtest1).
 
 #### Nits
 - **N10** [src/ArnSapi.cpp:79-84](../src/ArnSapi.cpp#L79): `addSenderSignals()` uses `d->_mode` (`NoDefaultArgs`, [src/ArnRpc.cpp:452](../src/ArnRpc.cpp#L452)) before `ArnRpc::setMode( mode)`, so the first open uses the default mode and a reopen the previous one. Call `setMode()` first. **Accepted:** no change by decision. The order has no visible effect: the flag only decides whether clone signals (default args) get a dynamic slot, an index based connect to a clone is not mapped to the original signal (Qt maps it only for string connects), and an emit always activates the original, so clone connections never fire. QML signals have no clones.

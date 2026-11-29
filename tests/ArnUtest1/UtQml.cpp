@@ -51,6 +51,7 @@ private slots:
     void  testQmlMonitorRootPath();
     void  testQmlFileIO();
     void  testQmlFileIOWriteFail();
+    void  testQmlXStringMapMethods();
 };
 
 
@@ -292,6 +293,41 @@ void  UtQml::testQmlFileIOWriteFail()
     fio.setPath("/dev/full");
     QVERIFY( !fio.write("abc"));
     QVERIFY( !fio.writeBytes("abc"));
+}
+
+
+//// XStringMap QML methods
+void  UtQml::testQmlXStringMapMethods()
+{
+    QString  err;
+    QScopedPointer<QObject>  root( create(
+        "import QtQml 2.0\n"
+        "import ArnLib 1.0\n"
+        "QtObject {\n"
+        "  property QtObject xsm: XStringMap { xstring: 'a=1 b=2 c=3' }\n"
+        "  property QtObject other: XStringMap { xstring: 'd=4' }\n"
+        "  function run() {\n"
+        "    var r = []\n"
+        "    r.push(xsm.indexOf('b'), xsm.indexOfValue('3'), xsm.key('2'), xsm.value(0))\n"
+        "    xsm.set(0, 'x').set('b', 'y')\n"
+        "    r.push(xsm.xstring)\n"
+        "    xsm.add(other)\n"
+        "    r.push(xsm.keys().join('|'), xsm.values().join('|'))\n"
+        "    xsm.add('a', 'z')\n"
+        "    var m = xsm.toMap();  r.push(m['d'], m['a'])\n"  // Repeated key gives the first value
+        "    xsm.remove(0).remove('b').removeValue('3')\n"
+        "    r.push(xsm.xstring)\n"
+        "    xsm.add('', 'e')\n"
+        "    xsm.setEmptyKeysToValue()\n"
+        "    r.push(xsm.key(2))\n"
+        "    xsm.clear()\n"
+        "    r.push(xsm.size)\n"
+        "    return r.join(',')\n"
+        "  }\n"
+        "}\n", err));
+    QVERIFY2( root, qPrintable( err));
+    QCOMPARE( call( root.data(), "run").toString(),
+              QString("1,2,b,1,a=x b=y c=3,a|b|c|d,x|y|3|4,4,x,d=4 a=z,e,0"));
 }
 
 

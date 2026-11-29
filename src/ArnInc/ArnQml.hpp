@@ -710,8 +710,8 @@ public slots:
     QStringList  values()  const
     {return XStringMap::values();}
 
-    MQVariantMap  toMap()  const
-    {return XStringMap::toVariantMap( true);}
+    //! A JS object with string values, a repeated key gives its first value (as value(key))
+    QVariantMap  toMap()  const;
 
 //! \cond ADV
 public:

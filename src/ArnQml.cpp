@@ -450,6 +450,19 @@ XStringMapQml::XStringMapQml( QObject* parent)
 }
 
 
+QVariantMap  XStringMapQml::toMap()  const
+{
+    //// QVariantMap: QML makes a JS object of it (not of the QMultiMap from toVariantMap())
+    QVariantMap  retMap;
+    for (int i = 0; i < size(); ++i) {
+        QString  key = keyString( i);
+        if (!retMap.contains( key))  // First value for a repeated key
+            retMap.insert( key, valueString( i));
+    }
+    return retMap;
+}
+
+
 QObject* XStringMapQml::add( QObject* other)
 {
     XStringMapQml* xstringMapQml = qobject_cast<XStringMapQml*>( other);
