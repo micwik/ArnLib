@@ -45,6 +45,8 @@ private slots:
     void  testXStringMapAnyKeyPipe();
     void  testEnumTxtLoadBitSet_data();
     void  testEnumTxtLoadBitSet();
+    void  testEnumTxtStrToBitpos_data();
+    void  testEnumTxtStrToBitpos();
     void  testEnumTxtInitSubEnumMask();
     void  testEnumTxtNoCopy();
     void  testExportImportUtf8();
@@ -126,7 +128,6 @@ void  UtLocal::testXStringMapFuzz()
 }
 
 
-//// N6: with option AnyKey a key ending in '|' (not a frame) round trips
 //// L34: EnumTxt::loadBitSet() returns true for a valid bit set, false for an invalid one
 void  UtLocal::testEnumTxtLoadBitSet_data()
 {
@@ -140,6 +141,44 @@ void  UtLocal::testEnumTxtLoadBitSet_data()
     QTest::newRow("unknownKey")  << "B0=A X1=Bad" << false << -1;
     QTest::newRow("orphanE")     << "E1=Orphan" << false << -1;
     QTest::newRow("badBitPos")   << "Bx=Bad" << false << -1;
+    QTest::newRow("bit31")       << "B31=Top" << true << 0;
+    QTest::newRow("bit32")       << "B32=Bad" << false << -1;
+    QTest::newRow("bit300")      << "B300=Bad" << false << -1;
+    QTest::newRow("subEnumBit40") << "SE6:B40=Lev E0=Low" << false << -1;
+}
+
+
+//// L42: bit positions are B0..B31 (flags are 32 bit), others are not ok
+void  UtLocal::testEnumTxtStrToBitpos_data()
+{
+    QTest::addColumn<QByteArray>("str");
+    QTest::addColumn<bool>("isOk");
+    QTest::addColumn<int>("pos");
+    QTest::newRow("B0")   << QByteArray("B0")   << true  << 0;
+    QTest::newRow("B31")  << QByteArray("B31")  << true  << 31;
+    QTest::newRow("B32")  << QByteArray("B32")  << false << 0;
+    QTest::newRow("B300") << QByteArray("B300") << false << 0;
+    QTest::newRow("B-1")  << QByteArray("B-1")  << false << 0;
+    QTest::newRow("Bx")   << QByteArray("Bx")   << false << 0;
+    QTest::newRow("noB")  << QByteArray("7")    << false << 0;
+}
+
+
+void  UtLocal::testEnumTxtStrToBitpos()
+{
+    QFETCH( QByteArray, str);
+    QFETCH( bool, isOk);
+    QFETCH( int, pos);
+    bool  ok = !isOk;
+    int  got = Arn::EnumTxt::strToBitpos( str, &ok);
+    QCOMPARE( ok, isOk);
+    QCOMPARE( got, pos);
+
+    if (str == "B31") {  // Highest flag bit is usable
+        Arn::EnumTxt  etxt( true);
+        QVERIFY( etxt.loadBitSet("B31=Top B0=Low"));
+        QCOMPARE( etxt.flagsToString( int( 0x80000001u)), QString("Low | Top"));
+    }
 }
 
 
@@ -179,6 +218,7 @@ void  UtLocal::testEnumTxtNoCopy()
 }
 
 
+//// N6: with option AnyKey a key ending in '|' (not a frame) round trips
 void  UtLocal::testXStringMapAnyKeyPipe()
 {
     typedef XStringMap::Options  Opt;

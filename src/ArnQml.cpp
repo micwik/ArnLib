@@ -493,7 +493,7 @@ QVariantMap  QmlMSys::xstringToEnum( const QString& xstring)
         bool isOk = true;
         uchar bitPos = EnumTxt::strToBitpos( key, &isOk);
         if (isOk) {
-            enumValue = 1 << bitPos;
+            enumValue = int( 1u << bitPos);  // bitPos is 0..31
         }
         else {
             enumValue = EnumTxt::strToNum( key, &isOk);

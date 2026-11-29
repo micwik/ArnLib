@@ -655,14 +655,14 @@ bool  EnumTxt::loadBitSet( const XStringMap& xsm, const QString& name)
                 continue;  // Sub enum entry done
             }
             else {
-                addSubEnumAny( *subEnumTxt, subeMask, 1 << subePos, true);
+                addSubEnumAny( *subEnumTxt, subeMask, 1u << subePos, true);
                 subEnumTxt = arnNullptr;
             }
         }
         if (i >= xsm.size())  break;  // Extra round only closes a pending sub enum
 
         if (c == 'B' ) {
-            uint  enumValue = 1 << strToBitpos( key, &isOk);
+            uint  enumValue = 1u << strToBitpos( key, &isOk);
             retVal &= isOk;
             setTxt( itemTxt.constData(), enumValue, 0);
         }
@@ -768,11 +768,11 @@ uint  EnumTxt::strToNum( const QByteArray& str, bool* isOk)
 
 uchar  EnumTxt::strToBitpos( const QByteArray& str, bool* isOk)
 {
-    if (str.startsWith( "B")) {
-        return str.mid( 1).toInt( isOk);
-    }
-    if (isOk)  *isOk = false;
-    return 0;
+    bool  isNumOk = false;
+    int  pos = str.startsWith( "B") ? str.mid( 1).toInt( &isNumOk) : -1;
+    isNumOk = isNumOk && (pos >= 0) && (pos < 32);  // Flags are 32 bit
+    if (isOk)  *isOk = isNumOk;
+    return isNumOk ? uchar( pos) : 0;
 }
 
 

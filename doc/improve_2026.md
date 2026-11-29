@@ -927,10 +927,10 @@ None of the items needs network input before login. Same constraint as above: fi
 - [x] **L36** `EnumTxt` is implicitly copyable: a copy shares `_txtStore` / `_subEnumTab`, double delete – [src/ArnInc/MQFlags.hpp:212](../src/ArnInc/MQFlags.hpp#L212) – fixed
 - [x] **L37** `ArnDiscoverRemote::startUseNewServer()` inverted null check: a second call keeps the old server listening, the new one fails to start – [src/ArnDiscoverRemote.cpp:134](../src/ArnDiscoverRemote.cpp#L134) – fixed (restart supported)
 - [x] **L38** Script job config: the QJSEngine workaround is under `#ifdef ARN_JSENGINE` (always defined), and values are not escaped (`"`, `\`, newline break the job) – [src/ArnScriptJob.cpp:155](../src/ArnScriptJob.cpp#L155) – fixed
-- [ ] **L39** Cooperative script jobs with prio above 100 get step 0: the job starves or runs as often as prio 1, depending on slot order – [src/ArnScriptJobs.cpp:425](../src/ArnScriptJobs.cpp#L425)
-- [ ] **L40** QtScript `ArnItem.num` getter/setter dereferences a null item when `this` is not an `ArnItemScr` (e.g. `ArnItem.prototype.num`) – [src/ArnScript.cpp:852](../src/ArnScript.cpp#L852)
-- [ ] **L41** `ArnSapiQml` without a parent (QML root object) gives `addSenderSignals()` a null receiver, crash – [src/ArnQml.cpp:400](../src/ArnQml.cpp#L400)
-- [ ] **L42** `1 << bitPos` with a bit position from text: `B31` and above is undefined behaviour (`B300` is also truncated to 44) – [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661)
+- [ ] **L39** Cooperative script jobs with prio above 100 get step 0: the job starves or runs as often as prio 1, depending on slot order – [src/ArnScriptJobs.cpp:425](../src/ArnScriptJobs.cpp#L425) – not now
+- [x] **L40** QtScript `ArnItem.num` getter/setter dereferences a null item when `this` is not an `ArnItemScr` (e.g. `ArnItem.prototype.num`) – [src/ArnScript.cpp:852](../src/ArnScript.cpp#L852) – accepted, no change
+- [x] **L41** `ArnSapiQml` without a parent (QML root object) gives `addSenderSignals()` a null receiver, crash – [src/ArnQml.cpp:400](../src/ArnQml.cpp#L400) – accepted, no change
+- [x] **L42** `1 << bitPos` with a bit position from text: `B31` and above is undefined behaviour (`B300` is also truncated to 44) – [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661) – fixed
 
 #### Nits
 - [ ] **N10** `ArnSapi::open()` calls `addSenderSignals()` before `setMode()`, so `NoDefaultArgs` of this open is not used for the sender signals – [src/ArnSapi.cpp:81](../src/ArnSapi.cpp#L81)
@@ -989,18 +989,22 @@ None of the items needs network input before login. Same constraint as above: fi
 #### L39 – Job priority above 100
 [src/ArnScriptJobs.cpp:423-428](../src/ArnScriptJobs.cpp#L423), [:449-455](../src/ArnScriptJobs.cpp#L449); doc [src/ArnInc/ArnScriptJobs.hpp:177](../src/ArnInc/ArnScriptJobs.hpp#L177) ("larger values run less often"): each schedule lowers every slot's `curPrio` by `100 / startPrio`, which is 0 for prio > 100. After its first run such a job stays at 10000, and a tie goes to the lowest slot index. Before a prio 1 job it wins every tie and runs as often as that job; after it, it never runs again.
 **Fix:** step at least 1 (`qMax( 1, 100 / startPrio)`), or document the range 1..100 and clamp in `addJob()`. **Verdict:** Confirmed (arithmetic).
+**Not now:** deferred by decision. Found while planning, the problem is wider: the job that just ran gets `curPrio = 10000` (the "// Test" lines, [src/ArnScriptJobs.cpp:430-436](../src/ArnScriptJobs.cpp#L430)) and the others only go down, so the job that ran longest ago almost always wins. With 2 jobs they alternate whatever the prio (prio 1 and 2 run equally often), with more jobs prio has little effect. Options when taken up: weighted (stride) scheduling (the runnable slot with the lowest pass runs, then pass += prio, so prio N runs about 1/N as often as prio 1), a minimal step of at least 1, or round robin with prio documented as unused.
 
 #### L40 – QtScript `num` property without item
 [src/ArnScript.cpp:850-864](../src/ArnScript.cpp#L850) (getter/setter on the item prototype, [:643-644](../src/ArnScript.cpp#L643)): the result of `qscriptvalue_cast<ArnItemScr*>( context->thisObject())` is not checked, unlike all other `ArnItemProto` accessors. `ArnItem.prototype.num`, `Object.create( ArnItem.prototype).num = 1` or a borrowed getter dereferences null and crashes the application. QtScript builds only (Qt4/5 without scriptjs).
 **Fix:** `if (!item)  return context->throwError( QScriptContext::TypeError, "is not ArnItem");`. **Verdict:** Confirmed.
+**Accepted:** no change by decision. Only the legacy QtScript build (Qt 4/5 without scriptjs) is affected, and only for script code using the prototype directly (e.g. `ArnItem.prototype.num`); the QJSEngine build is not affected. If taken up: `return context->throwError( QScriptContext::TypeError, ...)` when `item` is null, as the constructors in the same file do.
 
 #### L41 – ArnSapi in QML without parent
 [src/ArnQml.cpp:398-414](../src/ArnQml.cpp#L398), [src/ArnRpc.cpp:435](../src/ArnRpc.cpp#L435): when `pipePath` is set after `componentComplete`, `setReceiver( this->parent())` is used if there is no receiver, then `addSenderSignals( receiver(), …)` calls `sender->metaObject()` without a null check. An `ArnSapi` as the root object of a component (`createObject(null)`, or the root of its own QML file) has no parent and crashes.
 **Fix:** in `ArnSapiQml::setPipePath()` log an error and return when there is no receiver; also guard `ArnRpc::addSenderSignals()` against a null sender. **Verdict:** Plausible (QML use outside the documented example).
+**Accepted:** no change by decision. Only an `ArnSapi` without a parent (e.g. a QML root object) is affected; the documented use is a child of the object holding the rpc signals, which is its receiver. If taken up: the fix above.
 
 #### L42 – Shift by a bit position from text
 [src/MQFlags.cpp:661](../src/MQFlags.cpp#L661) (`1 << strToBitpos( key)`), [:655](../src/MQFlags.cpp#L655) (`1 << subePos`), [src/ArnQml.cpp:494-496](../src/ArnQml.cpp#L494) (`QmlMSys::xstringToEnum()`); `strToBitpos()` [src/MQFlags.cpp:765-772](../src/MQFlags.cpp#L765) returns `uchar( toInt())`. `B31` shifts into the sign bit of an `int`, `B32`…`B255` shift past the width: undefined behaviour. `B300` gives 44 with `isOk` true. The text is a bit set string, e.g. an Arn value used from QML.
 **Fix:** `strToBitpos()` sets `isOk = false` outside 0..31, and shift `1u`. **Verdict:** Confirmed (UB on bad input).
+**Done:** `strToBitpos()` accepts only `B0`..`B31`; other positions, a negative one or a missing `B` give `isOk` false and 0. The three shifts use `1u`. Decided to keep 32 bit: EnumTxt and the MQ flags use `int`/`uint` throughout, and `int` is 32 bit on all 64-bit targets (LP64 and LLP64); documented on `strToBitpos()` and `loadBitSet()`. Tests (ArnUtest1): new `UtLocal::testEnumTxtStrToBitpos` (also `B31` as flag 0x80000000), and `testEnumTxtLoadBitSet` rows for `B31`, `B32`, `B300` and a sub enum at `B40`. Before the fix `B32`, `B300` and `B-1` were ok and the loads returned true. Also moved the N6 test comment in UtLocal.cpp back above its test (it ended up above the L34 test).
 
 #### Nits
 - **N10** [src/ArnSapi.cpp:79-84](../src/ArnSapi.cpp#L79): `addSenderSignals()` uses `d->_mode` (`NoDefaultArgs`, [src/ArnRpc.cpp:452](../src/ArnRpc.cpp#L452)) before `ArnRpc::setMode( mode)`, so the first open uses the default mode and a reopen the previous one. Call `setMode()` first.

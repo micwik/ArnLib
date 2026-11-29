@@ -624,6 +624,7 @@ public:
      *  Arn::EnumTxt  myFlags;
      *  myFlags.loadBitSet( xsm, "MyFlags");
      *  \endcode
+     *  Flags are 32 bit, bit positions are B0 .. B31.
      *  \param[in] xsm is the XStringMap containing the flags representation.
      *  \param[in] name is the name of this flag collection.
      *  \retval returns true if successful.
@@ -693,6 +694,7 @@ public:
 
     static QByteArray  numToStr( uint num);
     static uint  strToNum( const QByteArray& str, bool* isOk = arnNullptr);
+    //! Bit position from "B0" .. "B31" (flags are 32 bit), otherwise _isOk_ is false and 0 is returned
     static uchar strToBitpos( const QByteArray& str, bool* isOk = arnNullptr);
 
 private:
