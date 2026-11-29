@@ -53,6 +53,7 @@ private slots:
     void  testScriptAddObject();
     void  testScriptError();
     void  testScriptJob();
+    void  testScriptJobConfigText();
     void  testScriptJobPrioZero();
     void  testScriptJobWatchdog();
 };
@@ -219,6 +220,40 @@ void  UtScript::testScriptJob()
 
     QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt("/ut/scr/job/v"), 7, 3000);
     QCOMPARE( ArnM::valueString("/ut/scr/job/name"), QString("UtJob"));
+}
+
+
+//// L38: any config text reaches the job script unchanged (as string), also a dotted name
+void  UtScript::testScriptJobConfigText()
+{
+    UtJobFactory  factory;
+    ArnScriptJobs  jobs;
+    jobs.setFactory( &factory);
+    ArnScriptJobControl*  ctrl = new ArnScriptJobControl( &jobs);
+    ctrl->setName("UtJobCfgText");
+    ctrl->setConfig("q",   QString("say \"hi\""));
+    ctrl->setConfig("bs",  QString("C:\\temp"));
+    ctrl->setConfig("nl",  QString("a\nb"));
+    ctrl->setConfig("a.b", QString("dot"));
+    ctrl->setConfig("n",   5);
+    ctrl->setScript(
+        "function jobInit() {"
+        "  arn.setString('/ut/scr/cfg/q',  config.q);"
+        "  arn.setString('/ut/scr/cfg/bs', config.bs);"
+        "  arn.setString('/ut/scr/cfg/nl', config.nl);"
+        "  arn.setString('/ut/scr/cfg/ab', config.a_b);"
+        "  arn.setString('/ut/scr/cfg/nType', typeof config.n);"
+        "  arn.setString('/ut/scr/cfg/n', config.n);"
+        "}");
+    jobs.addJob( ctrl);
+    jobs.start( ArnScriptJobs::Type::Cooperative);
+
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString("/ut/scr/cfg/n"), QString("5"), 3000);
+    QCOMPARE( ArnM::valueString("/ut/scr/cfg/q"),     QString("say \"hi\""));
+    QCOMPARE( ArnM::valueString("/ut/scr/cfg/bs"),    QString("C:\\temp"));
+    QCOMPARE( ArnM::valueString("/ut/scr/cfg/nl"),    QString("a\nb"));
+    QCOMPARE( ArnM::valueString("/ut/scr/cfg/ab"),    QString("dot"));
+    QCOMPARE( ArnM::valueString("/ut/scr/cfg/nType"), QString("string"));
 }
 
 

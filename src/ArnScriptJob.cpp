@@ -152,21 +152,17 @@ bool  ArnScriptJobB::evaluateScript( const QByteArray& script, const QString& id
 {
     setWatchDog();
     bool stat = true;
-#ifdef ARN_JSENGINE
-    //// QJSEngine lacks support for QObject dynamic property, this is a workaround
-    QByteArray conf = "config = {";
-    QByteArray sep;
+#ifdef ARNUSE_SCRIPTJS
+    //// QJSEngine lacks support for QObject dynamic property, config is made as a JS object (string values)
+    ARN_JSENGINE&  engine = _arnScr->engine();
+    ARN_JSVALUE  conf = engine.newObject();
     QList<QByteArray>  nameList = _configObj->dynamicPropertyNames();
-    foreach (QByteArray name, nameList) {
-        conf += sep;
-        name.replace(".", "_");
-        conf += name + ": \"" + _configObj->property( name.constData()).toString().toUtf8() + "\"" ;
-        sep = ", ";
+    foreach (const QByteArray& name, nameList) {
+        QString  jsName = QString::fromUtf8( name.constData(), name.size());
+        jsName.replace('.', '_');  // E.g. config.a_b
+        conf.setProperty( jsName, _configObj->property( name.constData()).toString());  // Any text, original name
     }
-    conf += "};";
-    stat = _arnScr->evaluate( conf, idName, "Config");
-    if (!stat)
-        errorLog( "Config-script: " + conf );
+    engine.globalObject().setProperty("config", conf);
 #endif
     if (stat) {
         stat = _arnScr->evaluate( script, idName);
@@ -504,8 +500,8 @@ ArnScriptJob::ArnScriptJob( int id, QObject* parent) :
         ArnScriptJobB( id, parent)
 {
     installInterface( "job", this);
-#ifndef ARN_JSENGINE
-    installInterface( "config", _configObj);
+#ifndef ARNUSE_SCRIPTJS
+    installInterface( "config", _configObj);  // QtScript supports QObject dynamic property
 #endif
 }
 
