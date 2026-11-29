@@ -15,6 +15,7 @@ private slots:
     void  testPreemptiveExit();
     void  testCooperativeWatchdogSetup_data();
     void  testCooperativeWatchdogSetup();
+    void  testPreemptiveRestart();
 };
 
 
@@ -78,6 +79,23 @@ void  FtScriptJobs::testCooperativeWatchdogSetup()
     QCOMPARE( out.value("timeout", -1), 1);
     QVERIFY2( out.value("ms", 99999) < 2500, qPrintable( QString::number( out.value("ms", -1))));
     QCOMPARE( out.value("entered", -1), entered);
+}
+
+
+//// A changed script restarts a running preemptive job with the new script, the old stops
+void  FtScriptJobs::testPreemptiveRestart()
+{
+    QMap<QString,int>  out;
+    QString  err;
+    int  exitCode = -1;
+    UT_RUN_HELPER( FT_PROCPATH, QStringList() << "preemRestart", out, err, exitCode);
+    QCOMPARE( exitCode, 0);
+    QCOMPARE( out.value("oldRunning", -1), 1);
+    QCOMPARE( out.value("newRunning", -1), 1);
+    QCOMPARE( out.value("oldStopped", -1), 1);
+    QCOMPARE( out.value("done", -1), 1);
+    for (int i = 0; ftBadTexts[i]; ++i)
+        QVERIFY2( !err.contains( ftBadTexts[i]), qPrintable( err));
 }
 
 

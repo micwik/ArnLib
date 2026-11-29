@@ -10,6 +10,7 @@
 #include <QTemporaryDir>
 #include <QFile>
 #include <QDir>
+#include <QPoint>
 #ifdef Q_OS_UNIX
 #  include <unistd.h>
 #endif
@@ -61,6 +62,9 @@ private slots:
     void  testPersistDbRestart();
     void  testPersistSapiInfoLs();
     void  testPersistSapiDb();
+    void  testPersistArchiveLoadTest();
+    void  testPersistMandatoryFolderRestart();
+    void  testPersistSapiRmFolder();
     void  testPersistSapiFileToDb();
 };
 
@@ -413,6 +417,130 @@ void  UtPersist::testPersistSapiFileToDb()
     QVERIFY2( value.contains("db"), value.constData());
     QVERIFY( !QFile::exists( file));  // Not a file persist item any more
     ArnM::destroyLink("/ut/pstfd/");
+}
+
+
+//// Persist archive of the database, service api load (files read again) and test text
+void  UtPersist::testPersistArchiveLoadTest()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    QVERIFY( QDir( tmp.path()).mkpath("archive"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstarc/f"), "first"));
+    ArnPersist  persist;
+    persist.setVcs( arnNullptr);  // No VCS
+    persist.setPersistDir( tmp.path() + "/files");
+    persist.setArchiveDir( tmp.path() + "/archive");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+    ArnItem  f("/ut/pstarc/f");
+    QTRY_COMPARE_WITH_TIMEOUT( f.toString(), QString("first"), 3000);
+
+    //// Archive: named, and with a time stamped name
+    QVERIFY( persist.doArchive("named.db"));
+    QVERIFY( QFile::exists( tmp.path() + "/archive/named.db"));
+    QVERIFY( !persist.doArchive("named.db"));  // Exists, not overwritten
+    QVERIFY( persist.doArchive());
+    QStringList  arFiles = QDir( tmp.path() + "/archive").entryList( QStringList() << "persist_*.db");
+    QCOMPARE( arFiles.size(), 1);
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());
+    QStringList  texts;
+    connect( &req, &ArnRpc::textReceived, this, [&texts]( const QString& t) { texts += t; });
+
+    //// Load: a changed file is read again
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstarc/f"), "second"));
+    emit req.pv_load();
+    QTRY_COMPARE_WITH_TIMEOUT( f.toString(), QString("second"), 3000);
+
+    emit req.pv_test("utStr", 5);
+    QTRY_VERIFY_WITH_TIMEOUT( !texts.isEmpty(), 3000);
+    QCOMPARE( texts.last(), QString("sapiTest: str=utStr int=5"));
+    ArnM::destroyLink("/ut/pstarc/");
+}
+
+
+//// Mandatory set for a folder (service api), a variant value: loaded at restart without open,
+//// then mandatory cleared for the folder
+void  UtPersist::testPersistMandatoryFolderRestart()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    {
+        ArnPersist  persist;
+        persist.setPersistDir( tmp.path() + "/files");
+        QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+        QVERIFY( persist.setMountPoint("/"));
+        ArnItem  a, p;
+        a.setSaveMode();
+        p.setSaveMode();
+        QVERIFY( a.open("/ut/pstmf/a"));
+        QVERIFY( p.open("/ut/pstmf/sub/p"));
+        a = "va";
+        p = QVariant( QPoint( 3, 4));  // Stored as variant text
+        QVERIFY( persist.flush());
+        QTest::qWait( 50);
+
+        ArnPersistSapi  req;
+        QVERIFY( req.open());
+        QList<bool>  mandR;
+        connect( &req, &ArnPersistSapi::rq_dbMandatoryR, this, [&mandR]( bool ok) { mandR += ok; });
+        emit req.pv_dbMandatory("/ut/pstmf/", true);  // Folder: all below
+        QTRY_COMPARE_WITH_TIMEOUT( mandR, QList<bool>() << true, 3000);
+    }
+    ArnM::destroyLink("/ut/pstmf/");
+    QTRY_VERIFY_WITH_TIMEOUT( !ArnM::exist("/ut/pstmf/a"), 2000);
+
+    //// Restart: mandatory values are loaded without any item opening them
+    ArnPersist  persist2;
+    persist2.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist2.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist2.setMountPoint("/"));
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString("/ut/pstmf/a"), QString("va"), 3000);
+    QCOMPARE( ArnM::valueVariant("/ut/pstmf/sub/p").toPoint(), QPoint( 3, 4));
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());
+    QList<bool>  mandR;
+    QList<QStringList>  mandLsR;
+    connect( &req, &ArnPersistSapi::rq_dbMandatoryR, this, [&mandR]( bool ok) { mandR += ok; });
+    connect( &req, &ArnPersistSapi::rq_dbMandatoryLsR, this, [&mandLsR]( QStringList p) { mandLsR += p; });
+    emit req.pv_dbMandatoryLs("/ut/pstmf/");
+    QTRY_COMPARE_WITH_TIMEOUT( mandLsR.size(), 1, 3000);
+    QCOMPARE( mandLsR.at(0).size(), 2);
+    emit req.pv_dbMandatory("/ut/pstmf/", false);
+    QTRY_COMPARE_WITH_TIMEOUT( mandR, QList<bool>() << true, 3000);
+    emit req.pv_dbMandatoryLs("/ut/pstmf/");
+    QTRY_COMPARE_WITH_TIMEOUT( mandLsR.size(), 2, 3000);
+    QVERIFY( mandLsR.at(1).isEmpty());
+    ArnM::destroyLink("/ut/pstmf/");
+}
+
+
+//// Service api rm of a folder removes all persist files below it, other files are kept
+void  UtPersist::testPersistSapiRmFolder()
+{
+    QTemporaryDir  tmp;
+    QVERIFY( tmp.isValid());
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstrmf/d/a"), "1"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstrmf/d/sub/b"), "2"));
+    QVERIFY( writeFile( persistFile( tmp, "/ut/pstrmf/keep"), "3"));
+    ArnPersist  persist;
+    persist.setPersistDir( tmp.path() + "/files");
+    QVERIFY( persist.setupDataBase( tmp.path() + "/persist.db"));
+    QVERIFY( persist.setMountPoint("/"));
+
+    ArnPersistSapi  req;
+    QVERIFY( req.open());
+    QList<bool>  rmR;
+    connect( &req, &ArnPersistSapi::rq_rmR, this, [&rmR]( bool ok) { rmR += ok; });
+    emit req.pv_rm("/ut/pstrmf/d/");
+    QTRY_COMPARE_WITH_TIMEOUT( rmR, QList<bool>() << true, 3000);
+    QVERIFY( !QFile::exists( persistFile( tmp, "/ut/pstrmf/d/a")));
+    QVERIFY( !QFile::exists( persistFile( tmp, "/ut/pstrmf/d/sub/b")));
+    QVERIFY( QFile::exists( persistFile( tmp, "/ut/pstrmf/keep")));
+    ArnM::destroyLink("/ut/pstrmf/");
 }
 
 

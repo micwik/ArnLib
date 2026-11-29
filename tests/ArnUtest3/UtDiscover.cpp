@@ -63,7 +63,30 @@ private slots:
     void  testDiscoverAdvertiseBrowse();
     void  testDiscoverRemoteRestart();
     void  testDiscoverConnectorDirectHost();
+    void  testDiscoverInfoNull();
+    void  testDiscoverResolverResolve();
+    void  testDiscoverResolverUnknown();
+    void  testDiscoverBrowserTowardStateAndRemove();
+    void  testDiscoverBrowserTypeFilter();
+    void  testDiscoverConnectorResolver();
+    void  testDiscoverConnectorExternalConnect();
+    void  testZeroConfAccessors();
+    void  testZeroConfTimeouts();
+    void  testZeroConfQtDnsLookup();
 };
+
+
+//// Advertise a service, false if there is no mDNS daemon (registration failed or timed out)
+static bool  utAdvertise( ArnDiscoverAdvertise& adv, const QString& name, int port,
+                          ArnDiscover::Type type = ArnDiscover::Type::Server)
+{
+    QSignalSpy  spyChg( &adv, SIGNAL(serviceChanged(QString)));
+    QSignalSpy  spyErr( &adv, SIGNAL(serviceChangeError(int)));
+    adv.advertiseService( type, name, port);
+    for (int t = 0; (t < 30) && (spyChg.count() + spyErr.count() == 0); ++t)
+        QTest::qWait( 100);
+    return !spyChg.isEmpty();
+}
 
 
 //// L7: ZeroConf TXT record encode / decode
@@ -336,6 +359,344 @@ void  UtDiscover::testDiscoverConnectorDirectHost()
     QTRY_VERIFY_WITH_TIMEOUT( stats.contains( ArnClient::ConnectStat::Connected), 8000);
     client.close();
     QTest::qWait( 50);
+}
+
+
+//// A null info (index out of range) and a copy give empty, consistent values
+void  UtDiscover::testDiscoverInfoNull()
+{
+    ArnDiscoverResolver  res;
+    const ArnDiscoverInfo&  null = res.infoByIndex( -1);
+    QCOMPARE( res.serviceCount(), 0);
+    QCOMPARE( res.infoById( 12345).serviceName(), QString());
+    QCOMPARE( res.infoByName("nothing").serviceName(), QString());
+    QCOMPARE( res.indexToId( 0), -1);
+    QCOMPARE( res.IdToIndex( 12345), -1);
+    QCOMPARE( null.state(), ArnDiscoverInfo::State( ArnDiscoverInfo::State::Init));
+    QVERIFY( !null.isError());
+    QCOMPARE( null.type(), ArnDiscover::Type( ArnDiscover::Type::None));
+    QVERIFY( null.groups().isEmpty());
+    QVERIFY( null.domain().isEmpty());
+    QVERIFY( null.hostName().isEmpty());
+    QCOMPARE( null.hostPort(), quint16( 0));
+    QVERIFY( null.hostIp().isNull());
+    QCOMPARE( null.properties().size(), 0);
+    null.typeString();  // No crash for a null info
+    QVERIFY( null.hostPortString().isEmpty());
+    QCOMPARE( null.resolvCode(), 0);
+
+    ArnDiscoverInfo  copy( null);
+    ArnDiscoverInfo  assigned;
+    assigned = copy;
+    QCOMPARE( assigned.state(), null.state());
+    QCOMPARE( assigned.stopState(), null.stopState());
+
+    QVERIFY( !res.goTowardState( 0, ArnDiscoverInfo::State::HostIp));  // No service
+    res.setDefaultService("utDefault");
+    QCOMPARE( res.defaultService(), QString("utDefault"));
+    res.setDefaultService("");  // Empty is ignored
+    QCOMPARE( res.defaultService(), QString("utDefault"));
+}
+
+
+//// ArnDiscoverResolver resolves an advertised local service to host, port, properties and ip
+void  UtDiscover::testDiscoverResolverResolve()
+{
+    const QString  name = utServiceName("res");
+    ArnDiscoverAdvertise  adv;
+    adv.addGroup("utResGroup");
+    adv.addCustomProperty("utKey", "utVal");
+    if (!utAdvertise( adv, name, 4331))
+        QSKIP("No mDNS daemon, advertise failed");
+
+    ArnDiscoverResolver  res;
+    res.setDefaultStopState( ArnDiscoverInfo::State::HostIp);
+    QCOMPARE( res.defaultStopState(), ArnDiscoverInfo::State( ArnDiscoverInfo::State::HostIp));
+    QSignalSpy  spyInfo( &res, SIGNAL(infoUpdated(int,ArnDiscoverInfo::State)));
+    int  index = res.resolve( name);
+    QVERIFY( index >= 0);
+    QTRY_VERIFY_WITH_TIMEOUT( res.infoByName( name).state() >= ArnDiscoverInfo::State::HostIp, 8000);
+
+    const ArnDiscoverInfo&  info = res.infoByName( name);
+    QVERIFY2( !info.isError(), qPrintable( QString::number( info.resolvCode())));
+    QVERIFY( !info.inProgress());
+    QCOMPARE( info.serviceName(), name);
+    QCOMPARE( info.hostPort(), quint16( 4331));
+    QCOMPARE( info.hostPortString(), QString("4331"));
+    QCOMPARE( info.type(), ArnDiscover::Type( ArnDiscover::Type::Server));
+    QCOMPARE( info.typeString(), QString("Server"));
+    QVERIFY( info.groups().contains("utResGroup"));
+    QCOMPARE( info.properties().valueString("utKey"), QString("utVal"));
+    QVERIFY( !info.hostName().isEmpty());
+    QVERIFY( !info.hostIp().isNull());
+    QVERIFY( !info.hostIpString().isEmpty());
+    QVERIFY( info.hostWithInfo().contains( info.hostName()) || info.hostWithInfo().contains( info.hostIpString()));
+    QVERIFY( spyInfo.count() >= 2);  // HostInfo, HostIp
+
+    int  id = res.serviceNameToId( name);
+    QCOMPARE( res.indexToId( res.IdToIndex( id)), id);
+
+    //// Resolve again without force: already resolved, the same entry
+    int  n = spyInfo.count();
+    QCOMPARE( res.resolve( name, false), res.IdToIndex( id));
+    QVERIFY( spyInfo.count() > n);  // Reported again
+    QCOMPARE( res.serviceCount(), 1);
+}
+
+
+//// Resolving a service that doesn't exist ends with an error, a retry is done again
+void  UtDiscover::testDiscoverResolverUnknown()
+{
+    ArnDiscoverResolver  res;
+    res.setDefaultStopState( ArnDiscoverInfo::State::HostIp);
+    const QString  name = utServiceName("missing");
+    res.resolve( name);
+    QTRY_VERIFY_WITH_TIMEOUT( res.infoByName( name).isError(), 8000);
+    const ArnDiscoverInfo&  info = res.infoByName( name);
+    QCOMPARE( info.state(), ArnDiscoverInfo::State( ArnDiscoverInfo::State::HostInfoErr));
+    QVERIFY( info.resolvCode() != 0);
+
+    //// Retry the failed resolve without force: a new resolve is started for the same entry
+    QSignalSpy  spyInfo( &res, SIGNAL(infoUpdated(int,ArnDiscoverInfo::State)));
+    res.resolve( name, false);
+    QVERIFY( spyInfo.count() >= 1);
+    QTRY_VERIFY_WITH_TIMEOUT( res.infoByName( name).isError(), 8000);
+}
+
+
+//// Browser: a found service is taken to HostIp on request, and removed when no longer advertised
+void  UtDiscover::testDiscoverBrowserTowardStateAndRemove()
+{
+    const QString  name = utServiceName("toward");
+    QScopedPointer<ArnDiscoverAdvertise>  adv( new ArnDiscoverAdvertise);
+    adv->addGroup("utTowardGroup");
+    if (!utAdvertise( *adv, name, 4332))
+        QSKIP("No mDNS daemon, advertise failed");
+
+    ArnDiscoverBrowser  br;
+    br.setDefaultStopState( ArnDiscoverInfo::State::ServiceName);  // Only names at first
+    br.setFilter("utTowardGroup");
+    QSignalSpy  spyAdded( &br, SIGNAL(serviceAdded(int,QString)));
+    QSignalSpy  spyRemoved( &br, SIGNAL(serviceRemoved(int)));
+    br.browse();
+    QVERIFY( br.isBrowsing());
+    QTRY_VERIFY_WITH_TIMEOUT( br.serviceNameToId( name) >= 0, 8000);
+    int  index = br.IdToIndex( br.serviceNameToId( name));
+    QCOMPARE( br.infoByIndex( index).state(), ArnDiscoverInfo::State( ArnDiscoverInfo::State::ServiceName));
+
+    QVERIFY( br.goTowardState( index, ArnDiscoverInfo::State::HostIp));
+    QTRY_VERIFY_WITH_TIMEOUT( br.infoByName( name).state() >= ArnDiscoverInfo::State::HostIp, 8000);
+    QVERIFY( !br.goTowardState( br.IdToIndex( br.serviceNameToId( name)), ArnDiscoverInfo::State::HostInfo));  // Only forward
+
+    adv.reset();  // Service released
+    QTRY_VERIFY_WITH_TIMEOUT( br.serviceNameToId( name) < 0, 8000);
+    QVERIFY( spyRemoved.count() >= 1);
+    br.stopBrowse();
+    QVERIFY( !br.isBrowsing());
+}
+
+
+//// Browser type filter: a client advertise is found with the Client filter, not with Server
+void  UtDiscover::testDiscoverBrowserTypeFilter()
+{
+    const QString  name = utServiceName("cli");
+    ArnDiscoverAdvertise  adv;
+    if (!utAdvertise( adv, name, 4333, ArnDiscover::Type::Client))
+        QSKIP("No mDNS daemon, advertise failed");
+
+    ArnDiscoverBrowser  brCli;
+    brCli.setFilter( ArnDiscover::Type::Client);
+    brCli.browse();
+    ArnDiscoverBrowser  brSrv;
+    brSrv.setFilter( ArnDiscover::Type::Server);
+    brSrv.browse();
+    ArnDiscoverBrowser  brAll;
+    brAll.setFilter( ArnDiscover::Type::None);
+    brAll.setDefaultStopState( ArnDiscoverInfo::State::HostInfo);
+    brAll.browse();
+    QTRY_VERIFY_WITH_TIMEOUT( brCli.serviceNameToId( name) >= 0, 8000);
+    QTRY_VERIFY_WITH_TIMEOUT( brAll.infoByName( name).state() >= ArnDiscoverInfo::State::HostInfo, 8000);
+    QCOMPARE( brAll.infoByName( name).type(), ArnDiscover::Type( ArnDiscover::Type::Client));
+    QTest::qWait( 300);
+    QVERIFY( brSrv.serviceNameToId( name) < 0);
+}
+
+
+//// ArnDiscoverConnector with a resolver: the client connects to the advertised server
+void  UtDiscover::testDiscoverConnectorResolver()
+{
+    ArnServer  server( ArnServer::Type::NetSync);
+    server.setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+    server.start( 0);
+    const QString  name = utServiceName("conn");
+    ArnDiscoverAdvertise  adv;
+    if (!utAdvertise( adv, name, server.port()))
+        QSKIP("No mDNS daemon, advertise failed");
+
+    ArnClient  client;
+    client.setEncryptPolicy( Arn::EncryptPolicy::PreferNo);
+    QList<int>  stats;
+    connect( &client, &ArnClient::connectionStatusChanged, this, [&stats]( int stat, int) { stats += stat; });
+    ArnDiscoverConnector  conn( client, "utConnRes");
+    conn.setDiscoverHostPrio( 1);
+    conn.setDirectHostPrio( 2);
+    conn.setResolveRefreshTimeout( 1);
+    QCOMPARE( conn.discoverHostPrio(), 1);
+    QCOMPARE( conn.directHostPrio(), 2);
+    QCOMPARE( conn.resolveRefreshTimeout(), 1);
+    QVERIFY( !conn.externalClientConnect());
+    ArnDiscoverResolver*  res = new ArnDiscoverResolver;
+    res->setDefaultService( name);
+    conn.setResolver( res);
+    conn.setService( name);
+    QCOMPARE( conn.service(), name);
+    conn.start();
+    QTRY_VERIFY_WITH_TIMEOUT( stats.contains( ArnClient::ConnectStat::Connected), 10000);
+
+    const QString  base = Arn::pathDiscoverConnect + "utConnRes/";
+    QCOMPARE( ArnM::valueString( base + "DiscoverHost/Service/value"), name);
+    QCOMPARE( ArnM::valueInt( base + "DiscoverHost/Host/Port/value"), server.port());
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "UsingHost/Port/value"), server.port(), 3000);
+
+    //// A connect request (e.g. from a remote browser) reconnects
+    stats.clear();
+    ArnM::setValue( base + "Request/value", 1);
+    QTRY_VERIFY_WITH_TIMEOUT( stats.contains( ArnClient::ConnectStat::Connected), 10000);
+
+    //// A service change by value resolves the new service (here unknown, ends as error)
+    ArnM::setValue( base + "DiscoverHost/Service/value", utServiceName("connNone"));
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueString( base + "DiscoverHost/Service/value"), utServiceName("connNone"), 3000);
+    QTRY_VERIFY_WITH_TIMEOUT( res->infoByName( utServiceName("connNone")).isError(), 8000);
+    client.close();
+    QTest::qWait( 50);
+}
+
+
+//// ArnDiscoverConnector with external connect: clientReadyToConnect is emitted, no own connect
+void  UtDiscover::testDiscoverConnectorExternalConnect()
+{
+    const QString  name = utServiceName("connExt");
+    ArnDiscoverAdvertise  adv;
+    if (!utAdvertise( adv, name, 4334))
+        QSKIP("No mDNS daemon, advertise failed");
+
+    ArnClient  client;
+    ArnDiscoverConnector  conn( client, "utConnExt");
+    conn.setExternalClientConnect( true);
+    QVERIFY( conn.externalClientConnect());
+    QSignalSpy  spyReady( &conn, SIGNAL(clientReadyToConnect(ArnClient*,QString)));
+    conn.start();
+    QTest::qWait( 100);  // Setup is done queued, the resolver is added after it
+    ArnDiscoverResolver*  res = new ArnDiscoverResolver;
+    conn.setResolver( res);  // After setup: the resolver setup is done at once
+    conn.setService( name);  // Requested by value, as after setup
+    QTRY_VERIFY_WITH_TIMEOUT( spyReady.count() >= 1, 10000);
+    QCOMPARE( spyReady.at(0).at(1).toString(), QString("utConnExt"));
+    QCOMPARE( client.connectStatus(), ArnClient::ConnectStat( ArnClient::ConnectStat::Init));
+}
+
+
+//// ArnZeroConf constructors and accessors, escaped full domain and the browser subtype
+void  UtDiscover::testZeroConfAccessors()
+{
+    ArnZeroConfRegister  reg("Ut Svc.dot", "utzc", 4335);
+    QCOMPARE( reg.serviceName(), QString("Ut Svc.dot"));
+    QCOMPARE( reg.serviceType(), QString("utzc"));
+    QCOMPARE( reg.port(), quint16( 4335));
+    QCOMPARE( reg.fullServiceType(), QString("_utzc._tcp"));
+    reg.setSocketType( QAbstractSocket::UdpSocket);
+    QCOMPARE( reg.socketType(), QAbstractSocket::UdpSocket);
+    QCOMPARE( reg.fullServiceType(), QString("_utzc._udp"));
+    reg.setDomain("local.");
+    QCOMPARE( reg.domain(), QString("local."));
+    QVERIFY2( reg.escapedFullDomain().startsWith("Ut\\032Svc\\.dot._utzc._udp.local"),  // avahi: no end dot
+              reg.escapedFullDomain().constData());
+    reg.setServiceType("_raw._tcp");  // Non standard type, used as is
+    QCOMPARE( reg.fullServiceType(), QString("_raw._tcp"));
+
+    ArnZeroConfResolve  res("Ut Res", "utzc");
+    QCOMPARE( res.serviceName(), QString("Ut Res"));
+    QCOMPARE( res.serviceType(), QString("utzc"));
+    res.setId( 66);
+    QCOMPARE( res.id(), 66);
+
+    ArnZeroConfLookup  lk("uthost.local");
+    QCOMPARE( lk.host(), QString("uthost.local"));
+    lk.setId( 55);
+    QCOMPARE( lk.id(), 55);
+    QVERIFY( lk.hostAddr().isNull());
+
+    ArnZeroConfBrowser  br("utzc");
+    QCOMPARE( br.serviceType(), QString("utzc"));
+    QCOMPARE( br.subType(), QString());
+    br.setSubType("utSub");
+    QCOMPARE( br.subType(), QString("utSub"));
+    br.setSubType("");  // Filter off
+    QCOMPARE( br.subType(), QString());
+    QCOMPARE( br.serviceNameToId("none"), -1);
+    QVERIFY( !br.isBrowsing());
+    QVERIFY( ArnZeroConfBrowser::getNextId() < ArnZeroConfBrowser::getNextId());
+}
+
+
+//// Resolve of a missing service and mDNS lookup of a missing host end by the operation timeout,
+//// a new request while one is in progress is refused
+void  UtDiscover::testZeroConfTimeouts()
+{
+    ArnZeroConfResolve  res( utServiceName("zcNone"), "arn");
+    res.setId( 77);
+    QSignalSpy  spyResErr( &res, SIGNAL(resolveError(int,int)));
+    res.resolve();
+    if (!spyResErr.isEmpty())
+        QSKIP("No mDNS daemon, resolve failed at once");
+    QVERIFY( res.state().isAny( ArnZeroConf::State::InProgress));
+    res.resolve();  // Still in progress
+    QCOMPARE( spyResErr.count(), 1);
+    QCOMPARE( spyResErr.at(0).at(0).toInt(), 77);
+    QCOMPARE( spyResErr.at(0).at(1).toInt(), int( ArnZeroConf::Error::BadReqSeq));
+    QTRY_COMPARE_WITH_TIMEOUT( spyResErr.count(), 2, 4000);
+    QCOMPARE( spyResErr.at(1).at(1).toInt(), int( ArnZeroConf::Error::Timeout));
+    QVERIFY( !res.state().isAny( ArnZeroConf::State::InProgress));
+
+    bool  wasForceQt = ArnZeroConfLookup::isForceQtDnsLookup();
+    ArnZeroConfLookup::setForceQtDnsLookup( false);
+    QVERIFY( !ArnZeroConfLookup::isForceQtDnsLookup());
+    ArnZeroConfLookup  lk( utServiceName("zchost").replace(' ', '-') + ".local");
+    lk.setId( 78);
+    QSignalSpy  spyLkErr( &lk, SIGNAL(lookupError(int,int)));
+    lk.lookup();
+    lk.lookup();  // Still in progress
+    QCOMPARE( spyLkErr.count(), 1);
+    QCOMPARE( spyLkErr.at(0).at(0).toInt(), 78);
+    QCOMPARE( spyLkErr.at(0).at(1).toInt(), int( ArnZeroConf::Error::BadReqSeq));
+#ifdef MDNS_HAVE_LOOKUP
+    QTRY_COMPARE_WITH_TIMEOUT( spyLkErr.count(), 2, 4000);  // mDNS lookup has the operation timeout
+    QCOMPARE( spyLkErr.at(1).at(1).toInt(), int( ArnZeroConf::Error::Timeout));
+#endif  // Else (avahi) Qt DNS is used, it has no operation timeout
+    lk.releaseLookup();
+    ArnZeroConfLookup::setForceQtDnsLookup( wasForceQt);
+}
+
+
+//// Lookup by Qt DNS (forced, or a host not in .local): localhost is found, a bad host fails
+void  UtDiscover::testZeroConfQtDnsLookup()
+{
+    bool  wasForceQt = ArnZeroConfLookup::isForceQtDnsLookup();
+    ArnZeroConfLookup::setForceQtDnsLookup( true);
+    ArnZeroConfLookup  lk("localhost");
+    QSignalSpy  spyOk( &lk, SIGNAL(lookuped(int)));
+    QSignalSpy  spyErr( &lk, SIGNAL(lookupError(int,int)));
+    lk.lookup();
+    QTRY_COMPARE_WITH_TIMEOUT( spyOk.count() + spyErr.count(), 1, 5000);
+    QCOMPARE( spyOk.count(), 1);
+    QVERIFY( lk.hostAddr().isLoopback());
+    ArnZeroConfLookup::setForceQtDnsLookup( wasForceQt);
+
+    ArnZeroConfLookup  bad("no-such-host.invalid");  // Not .local: Qt DNS
+    QSignalSpy  spyBad( &bad, SIGNAL(lookupError(int,int)));
+    bad.lookup();
+    QTRY_COMPARE_WITH_TIMEOUT( spyBad.count(), 1, 8000);
+    QCOMPARE( spyBad.at(0).at(1).toInt(), int( ArnZeroConf::Error::UDnsFail));
 }
 
 

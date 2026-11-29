@@ -2,14 +2,15 @@
 
 | | |
 |---|---|
-| Commit | `e1856cf` (`e1856cfc732aeae6e8ce53661103e44d61ce7919`), branch `fix2026` |
-| Commit date | 2026-11-29 03:05:28 +0100 |
+| Commit | `088d6c6` (`088d6c68e8ff23742a54df624728cdf4a9172644`), branch `fix2026`, **plus the uncommitted coverage tests and the L43/L44 fixes** in the working tree |
+| Commit date | 2026-11-29 11:26:57 +0100 |
 | Report date | 2026-11-29 |
 | Build | Qt 6.6.3, gcc 13.3.1 (`--coverage -O0`), Linux x86_64, `scriptjs` (QJSEngine), dns_sd (avahi) |
-| Tests | `ArnTestAll` (all 17 test classes of ArnUtest1/2/3 and ArnFTest1, with the ArnFTest1 helper processes): **368 passed, 0 failed, 0 skipped** |
-| Result | **79.0 % line coverage, 77.6 % function coverage** of `src/` (10171 of 12879 lines, 1637 of 2110 functions) |
+| Tests | `ArnTestAll` (all 17 test classes of ArnUtest1/2/3 and ArnFTest1, with the ArnFTest1 helper processes): **404 passed, 1 failed, 0 skipped** |
+| Result | **90.2 % line coverage, 91.5 % function coverage** of `src/` (11626 of 12895 lines, 1933 of 2112 functions) |
+| Previous | 79.0 % lines, 77.6 % functions at `e1856cf` (368 tests) |
 
-The same `ArnTestAll` also passes with Qt 5.15.2 (368 passed), but that build is not instrumented, so all numbers below are from the Qt 6.6.3 run.
+The one failure in the coverage run was `UtNet2::testRemoteKillDone`, from a library bug the new tests found (L45 in [improve_2026.md](improve_2026.md)): an `ArnServerRemote` deleted while a client is connected (as in `testChatAndKill`) left its session folder, so the next remote test saw two sessions. L45 is now fixed, with the new test `UtNet2::testRemoteDeletedSessionFolder`. After the fix, `ArnTestAll` passes in full with the normal (not instrumented) builds: **406 passed, 0 failed** on both Qt 6.6.3 and Qt 5.15.2. The coverage run was not repeated after the fix (a few more Server lines would be run). All numbers below are from that instrumented Qt 6.6.3 run.
 
 ## How it was measured
 
@@ -29,43 +30,57 @@ Coverage shows which code ran, not that its result was checked.
 
 ## Per module
 
-| Module | Lines | Run | Line cov | Functions run | Func cov |
-|---|---:|---:|---:|---:|---:|
-| Base | 1295 | 1195 | 92.3 % | 248 / 283 | 87.6 % |
-| Core | 3399 | 2736 | 80.5 % | 512 / 630 | 81.3 % |
-| Client | 4124 | 3538 | 85.8 % | 408 / 472 | 86.4 % |
-| Server | 1291 | 1009 | 78.2 % | 145 / 173 | 83.8 % |
-| Script | 802 | 576 | 71.8 % | 107 / 172 | 62.2 % |
-| QML | 515 | 197 | 38.3 % | 41 / 117 | 35.0 % |
-| Discover | 927 | 512 | 55.2 % | 93 / 160 | 58.1 % |
-| ZeroConf | 526 | 408 | 77.6 % | 83 / 103 | 80.6 % |
-| **Total** | **12879** | **10171** | **79.0 %** | **1637 / 2110** | **77.6 %** |
+Target: at least 85 % lines and 80 % functions for every module. All modules are now above it.
+
+| Module | Lines | Run | Line cov | Functions run | Func cov | Before (lines) |
+|---|---:|---:|---:|---:|---:|---:|
+| Base | 1295 | 1205 | 93.1 % | 255 / 283 | 90.1 % | 92.3 % |
+| Core | 3404 | 3082 | 90.5 % | 585 / 630 | 92.9 % | 80.5 % |
+| Client | 4124 | 3641 | 88.3 % | 420 / 472 | 89.0 % | 85.8 % |
+| Server | 1291 | 1133 | 87.8 % | 156 / 173 | 90.2 % | 78.2 % |
+| Script | 802 | 786 | 98.0 % | 167 / 172 | 97.1 % | 71.8 % |
+| QML | 522 | 474 | 90.8 % | 106 / 117 | 90.6 % | 38.3 % |
+| Discover | 931 | 831 | 89.3 % | 145 / 162 | 89.5 % | 55.2 % |
+| ZeroConf | 526 | 474 | 90.1 % | 99 / 103 | 96.1 % | 77.6 % |
+| **Total** | **12895** | **11626** | **90.2 %** | **1933 / 2112** | **91.5 %** | **79.0 %** |
+
+The line counts differ a little from the previous report: the L43/L44 fixes added code (Core, QML), and header inline code is only counted once a test instantiates it (Discover +4 lines).
+
+## Added tests
+
+| Module | Estimated | Added | Tests |
+|---|---:|---:|---|
+| Base | 0 | 0 | |
+| Client | 0 | 0 | (rose from the other tests) |
+| Core | 7 | 4 | `UtItem`: `testAdaptItemApi`, `testAdaptItemModesAndEvents`, `testAtomicOpProviderBeforeOpen`; `UtNet2::testAtomicOpOverNet` (`ArnEvAtomicOp` over the net) |
+| Server | 5 | 5 | `UtPersist`: `testPersistArchiveLoadTest`, `testPersistMandatoryFolderRestart`, `testPersistSapiRmFolder`; `UtNet2`: `testRemoteKillDone`, `testServerSettings` |
+| Script | 7 | 8 | `UtScript`: `testScriptItemProperties`, `testScriptArnInterfaceMore`, `testScriptMonitorAndDepend`, `testScriptJobControl`, `testScriptJobRestart`, `testScriptJobSleep`, `testScriptJobFile`; `FtScriptJobs::testPreemptiveRestart` (ArnFTest1 helper mode `preemRestart`) |
+| QML | 9 | 10 | `UtQml`: `testQmlItemProperties`, `testQmlItemModes`, `testQmlItemVariantType`, `testQmlItemDelay`, `testQmlXStringMapMethods`, `testQmlMQtObject`, `testQmlSapi`, `testQmlArnUrlComponent`, `testQmlArnUrlLateValue`, `testQmlMonitorClientId` |
+| Discover | 9 | 7 | `UtDiscover`: `testDiscoverInfoNull`, `testDiscoverResolverResolve`, `testDiscoverResolverUnknown`, `testDiscoverBrowserTowardStateAndRemove`, `testDiscoverBrowserTypeFilter`, `testDiscoverConnectorResolver`, `testDiscoverConnectorExternalConnect` |
+| ZeroConf | 3 | 3 | `UtDiscover`: `testZeroConfAccessors`, `testZeroConfTimeouts`, `testZeroConfQtDnsLookup` |
+| **Total** | **≈ 40** | **37** | |
+
+The Discover and ZeroConf tests need the mDNS daemon (avahi) and skip without it, except `testDiscoverInfoNull`, `testZeroConfAccessors` and `testZeroConfQtDnsLookup`.
+
+**Bugs found by the new tests** (see [improve_2026.md](improve_2026.md), Review 5):
+- **L43** (fixed): `setAtomicOpProvider()` before open was lost, e.g. the QML `atomicOpProvider` property set before `path`.
+- **L44** (fixed): the QML `XStringMap.toMap()` returned a `QMultiMap`, so QML got no JS object.
+- **L45** (fixed after this coverage run, test `UtNet2::testRemoteDeletedSessionFolder`): session folders were left after `ArnServerRemote` was deleted with connected sessions.
 
 ## Estimation
 
-Each module is rated by its numbers and by how important the uncovered code is.
-
 | Module | Rating | Comment |
 |---|---|---|
-| Base | Good | `Arn` helpers 98 %, `EnumTxt` 91 %, `XStringMap` 91 % (including malformed input and fuzz tests). The unrun parts are mostly rarely used overloads. |
-| Core | Good, one gap | `ArnItemB` 100 %, `ArnItem` 94 %, `ArnLink` 89 %, `ArnM` 83 %, `ArnBasicItem` 81 %. Gaps: `ArnAdaptItem` 32 % (most of its thread safe wrapper API is never called), `ArnEvAtomicOp` 0 % (atomic op requests sent to the twin when neither side is the op provider), `ArnPipe` 79 %, `ArnItemValve` 76 %. |
-| Client | Good | The network core is well covered: `ArnSync` 88 %, `ArnSyncLogin` 87 %, `ArnItemNet` 96 %, `ArnClient` 82 %, `ArnRpc` 82 %, `ArnMonitor` 82 %. Most unrun lines are error and edge paths, such as rare socket errors, host list corner cases and RPC type errors. `ArnDependOffer` is 71 %. |
-| Server | Fair | `ArnPersist` 78 %, `ArnServer` 74 %, `ArnServerRemote` 84 %. `ArnVcs` (the version control stubs in the persist code) is 17 %. The unrun persist lines are mostly I/O and database error paths. |
-| Script | Fair | The job machinery is well covered (`ArnScriptJobs` 90 %, watchdog 97–98 %, `ArnScript` 92 %). The script API wrappers are mostly unused by the tests: `ArnItemJs` 34 %, `ArnInterface` 25 %, and `ArnMonitorJs`, `ArnDepJs` and `ArnDepOfferJs` 0 %. |
-| QML | Weak | `ArnQml` setup and `QmlMFileIO`/`QmlMSys` are covered. Not covered: `ArnSapiQml` 0 %, the `arn:` URL loader (`ArnNetworkAccessManager`, `ArnNetworkReply`) 0 %, and `QmlMQtObject` 0 % (not used anywhere). `ArnItemQml` is 34 % and `XStringMapQml` 31 %. |
-| Discover | Weak | `ArnDiscoverAdvertise` 85 % and `ArnDiscoverRemote` 84 % are covered. `ArnDiscoverResolver` is 0 %, and `ArnDiscoverBrowserB` (44 %) and `ArnDiscoverConnector` (43 %) are only partly covered. Most of this needs mDNS with real peers. |
-| ZeroConf | Fair | Register, browse and resolve run against the local avahi daemon (80–88 %). `ArnZeroConfLookup` is 56 %: the mDNS host lookup and its error paths. |
+| Base | Good | `Arn` helpers 98 %, `XStringMap` 92 %, `EnumTxt` 91 %. The unrun parts are mostly rarely used overloads. |
+| Core | Good | `ArnAdaptItem` 96 % (was 32 %), `ArnLink` 95 %, `ArnItem` 95 %, `ArnEvAtomicOp` 89 % (was 0 %), `ArnM` 84 %, `ArnBasicItem` 84 %. Lowest: `ArnItemValve` 76 %, `ArnCoreItem` 78 %, `ArnPipe` 79 %. |
+| Client | Good | `ArnSync` 91 %, `ArnSyncLogin` 87 %, `ArnRpc` 84 %, `ArnClient` 83 %, `ArnMonitor` 83 %. Most unrun lines are rare socket errors, host list corner cases and RPC type errors. |
+| Server | Good | `ArnPersist` 89 %, `ArnServerRemote` 93 %, `ArnServer` 87 %, `ArnServerRemoteSession` 86 %. `ArnVcs` (the version control stubs in the persist code) is 17 % and was left out of the target by decision. `ArnPersist::destroyRpc()` is never connected (dead code). |
+| Script | Good | `ArnScriptJobs` 99 %, `ArnItemJs` 97 %, `ArnInterface` and the JS `ArnMonitor`/`ArnDepend`/`ArnDependOffer` 100 %. |
+| QML | Good | `ArnItemQml` 93 %, `ArnSapiQml` 90 %, the `arn:` URL loader 81–85 %, `XStringMapQml` 98 %, `QmlMQtObject` 100 %. Lowest: `QmlMFileIO` 79 % (file error paths). |
+| Discover | Good | `ArnDiscoverConnector` 93 %, `ArnDiscoverBrowserB` 89 %, `ArnDiscoverResolver` 87 %, `ArnDiscoverAdvertise` 85 %, `ArnDiscoverRemote` 85 %. Tested against the local avahi daemon only, not with real remote peers. |
+| ZeroConf | Good | Resolve 96 %, browse 99 %, register 88 %, lookup 84 %. With avahi (no `MDNS_HAVE_LOOKUP`) every host lookup uses Qt DNS, so the mDNS lookup and its operation timeout can't run in this build (only with `mDnsIntern`). |
 
-**Overall:** about 79 % of the built library code runs in the tests. The parts that matter most for correctness and security are covered well: sync and login, client, server, link and item core, persist, XStringMap and the script jobs, mostly at 80–95 %. The weak spots are API layers that are thin but used by applications: the QML types, the JS wrappers, `ArnAdaptItem`, and the discover resolver/connector.
-
-### Most useful next tests
-
-1. **QML:** `ArnSapi` in QML, a QML component loaded via an `arn:` URL (`ArnNetworkAccessManager`/`ArnNetworkReply`), and more `ArnItem` QML properties (ArnUtest1, `UtQml`).
-2. **`ArnAdaptItem`:** the value setters and getters, modes, and the threaded use of the wrapper API (ArnUtest1, `UtItem`).
-3. **JS wrappers:** `ArnMonitor`, `ArnDepend` and `ArnDependOffer` from a script, and the `ArnItemJs` properties (ArnUtest1, `UtScript`).
-4. **Atomic op events** (`ArnEvAtomicOp`): `addValue()` on a bidirectional pair without an op provider (ArnUtest1).
-5. **Discover:** `ArnDiscoverResolver` and the connector's resolve path against an advertised local service (ArnUtest3, skipped without mDNS).
-6. **Persist error paths:** an unwritable persist dir, and a database open failure (ArnUtest2, `UtPersist`).
+**Overall:** about 90 % of the built library code runs in the tests, and every module is at 87.8 % or higher. The remaining unrun lines are mostly error paths (I/O, socket and database errors), the `ArnVcs` stubs and platform branches.
 
 ## Per source file
 
@@ -74,60 +89,60 @@ Each module is rated by its numbers and by how important the uncovered code is.
 |---|---:|---:|---:|---:|---:|
 | `src/Arn.cpp` | 145 | 140 | 96.6 % | 24 / 25 | 96.0 % |
 | `src/ArnCompat.cpp` | 13 | 13 | 100.0 % | 5 / 5 | 100.0 % |
-| `src/ArnInc/Arn.hpp` | 13 | 13 | 100.0 % | 67 / 74 | 90.5 % |
+| `src/ArnInc/Arn.hpp` | 13 | 13 | 100.0 % | 69 / 74 | 93.2 % |
 | `src/ArnInc/ArnCompat.hpp` | 19 | 19 | 100.0 % | 9 / 9 | 100.0 % |
 | `src/ArnInc/ArnError.hpp` | 1 | 1 | 100.0 % | 7 / 7 | 100.0 % |
 | `src/ArnInc/MQFlags.hpp` | 3 | 1 | 33.3 % | 3 / 4 | 75.0 % |
 | `src/ArnInc/Math.hpp` | 15 | 15 | 100.0 % | 10 / 10 | 100.0 % |
 | `src/ArnInc/XStringMap.hpp` | 3 | 3 | 100.0 % | 8 / 9 | 88.9 % |
 | `src/ArnMath.cpp` | 15 | 15 | 100.0 % | 6 / 6 | 100.0 % |
-| `src/ArnXStringMap.cpp` | 604 | 548 | 90.7 % | 65 / 84 | 77.4 % |
+| `src/ArnXStringMap.cpp` | 604 | 558 | 92.4 % | 70 / 84 | 83.3 % |
 | `src/MQFlags.cpp` | 464 | 427 | 92.0 % | 44 / 50 | 88.0 % |
 
 ### Core
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnAdaptItem.cpp` | 389 | 123 | 31.6 % | 23 / 88 | 26.1 % |
-| `src/ArnBasicItem.cpp` | 725 | 588 | 81.1 % | 95 / 110 | 86.4 % |
+| `src/ArnAdaptItem.cpp` | 389 | 372 | 95.6 % | 84 / 88 | 95.5 % |
+| `src/ArnBasicItem.cpp` | 730 | 620 | 84.9 % | 99 / 110 | 90.0 % |
 | `src/ArnCoreItem.cpp` | 27 | 21 | 77.8 % | 5 / 7 | 71.4 % |
-| `src/ArnEvent.cpp` | 177 | 159 | 89.8 % | 36 / 42 | 85.7 % |
+| `src/ArnEvent.cpp` | 177 | 169 | 95.5 % | 39 / 42 | 92.9 % |
 | `src/ArnInc/ArnAdaptItem.hpp` | 1 | 1 | 100.0 % | 2 / 2 | 100.0 % |
 | `src/ArnInc/ArnBasicItem.hpp` | 1 | 1 | 100.0 % | 2 / 2 | 100.0 % |
 | `src/ArnInc/ArnCoreItem.hpp` | 1 | 1 | 100.0 % | 6 / 6 | 100.0 % |
-| `src/ArnInc/ArnEvent.hpp` | 47 | 41 | 87.2 % | 26 / 34 | 76.5 % |
+| `src/ArnInc/ArnEvent.hpp` | 47 | 47 | 100.0 % | 31 / 34 | 91.2 % |
 | `src/ArnInc/ArnItem.hpp` | 106 | 106 | 100.0 % | 55 / 55 | 100.0 % |
 | `src/ArnInc/ArnItemB.hpp` | 1 | 1 | 100.0 % | 1 / 1 | 100.0 % |
 | `src/ArnInc/ArnItemValve.hpp` | 2 | 2 | 100.0 % | 5 / 6 | 83.3 % |
 | `src/ArnInc/ArnLinkHandle.hpp` | 2 | 2 | 100.0 % | 7 / 7 | 100.0 % |
 | `src/ArnInc/ArnM.hpp` | 8 | 8 | 100.0 % | 4 / 4 | 100.0 % |
 | `src/ArnInc/ArnPipe.hpp` | 8 | 3 | 37.5 % | 2 / 6 | 33.3 % |
-| `src/ArnItem.cpp` | 211 | 190 | 90.0 % | 36 / 41 | 87.8 % |
+| `src/ArnItem.cpp` | 211 | 191 | 90.5 % | 36 / 41 | 87.8 % |
 | `src/ArnItemB.cpp` | 177 | 177 | 100.0 % | 38 / 38 | 100.0 % |
 | `src/ArnItemValve.cpp` | 54 | 41 | 75.9 % | 8 / 11 | 72.7 % |
-| `src/ArnLink.cpp` | 724 | 643 | 88.8 % | 71 / 72 | 98.6 % |
+| `src/ArnLink.cpp` | 724 | 686 | 94.8 % | 71 / 72 | 98.6 % |
 | `src/ArnLink.hpp` | 1 | 1 | 100.0 % | 4 / 4 | 100.0 % |
 | `src/ArnLinkHandle.cpp` | 45 | 45 | 100.0 % | 12 / 12 | 100.0 % |
-| `src/ArnM.cpp` | 610 | 513 | 84.1 % | 59 / 64 | 92.2 % |
+| `src/ArnM.cpp` | 610 | 518 | 84.9 % | 59 / 64 | 92.2 % |
 | `src/ArnPipe.cpp` | 78 | 65 | 83.3 % | 13 / 16 | 81.2 % |
 | `src/private/ArnBasicItem_p.hpp` | 4 | 4 | 100.0 % | 2 / 2 | 100.0 % |
 
 ### Client
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnClient.cpp` | 673 | 557 | 82.8 % | 76 / 92 | 82.6 % |
-| `src/ArnDepend.cpp` | 175 | 138 | 78.9 % | 20 / 27 | 74.1 % |
+| `src/ArnClient.cpp` | 673 | 565 | 84.0 % | 77 / 92 | 83.7 % |
+| `src/ArnDepend.cpp` | 175 | 155 | 88.6 % | 24 / 27 | 88.9 % |
 | `src/ArnInc/ArnClient.hpp` | 11 | 11 | 100.0 % | 11 / 11 | 100.0 % |
-| `src/ArnInc/ArnDepend.hpp` | 3 | 2 | 66.7 % | 2 / 4 | 50.0 % |
+| `src/ArnInc/ArnDepend.hpp` | 3 | 2 | 66.7 % | 3 / 4 | 75.0 % |
 | `src/ArnInc/ArnMonEvent.hpp` | 2 | 2 | 100.0 % | 2 / 5 | 40.0 % |
 | `src/ArnInc/ArnMonitor.hpp` | 1 | 1 | 100.0 % | 2 / 2 | 100.0 % |
-| `src/ArnInc/ArnRpc.hpp` | 29 | 25 | 86.2 % | 24 / 31 | 77.4 % |
+| `src/ArnInc/ArnRpc.hpp` | 29 | 25 | 86.2 % | 25 / 31 | 80.6 % |
 | `src/ArnInc/ArnSapi.hpp` | 1 | 1 | 100.0 % | 2 / 2 | 100.0 % |
 | `src/ArnItemNet.cpp` | 236 | 224 | 94.9 % | 45 / 48 | 93.8 % |
 | `src/ArnItemNet.hpp` | 1 | 1 | 100.0 % | 1 / 1 | 100.0 % |
-| `src/ArnMonitor.cpp` | 218 | 178 | 81.7 % | 25 / 30 | 83.3 % |
-| `src/ArnRpc.cpp` | 959 | 789 | 82.3 % | 48 / 58 | 82.8 % |
+| `src/ArnMonitor.cpp` | 218 | 182 | 83.5 % | 26 / 30 | 86.7 % |
+| `src/ArnRpc.cpp` | 959 | 815 | 85.0 % | 50 / 58 | 86.2 % |
 | `src/ArnSapi.cpp` | 50 | 47 | 94.0 % | 9 / 10 | 90.0 % |
-| `src/ArnSync.cpp` | 1591 | 1408 | 88.5 % | 107 / 116 | 92.2 % |
+| `src/ArnSync.cpp` | 1591 | 1456 | 91.5 % | 109 / 116 | 94.0 % |
 | `src/ArnSync.hpp` | 3 | 3 | 100.0 % | 8 / 8 | 100.0 % |
 | `src/ArnSyncLogin.cpp` | 159 | 139 | 87.4 % | 22 / 23 | 95.7 % |
 | `src/ArnSyncLogin.hpp` | 2 | 2 | 100.0 % | 2 / 2 | 100.0 % |
@@ -141,55 +156,56 @@ Each module is rated by its numbers and by how important the uncovered code is.
 | `src/ArnInc/ArnPersistSapi.hpp` | 1 | 1 | 100.0 % | 1 / 1 | 100.0 % |
 | `src/ArnInc/ArnServer.hpp` | 3 | 3 | 100.0 % | 6 / 6 | 100.0 % |
 | `src/ArnInc/ArnServerRemote.hpp` | 3 | 3 | 100.0 % | 8 / 8 | 100.0 % |
-| `src/ArnPersist.cpp` | 737 | 563 | 76.4 % | 51 / 71 | 71.8 % |
-| `src/ArnServer.cpp` | 322 | 257 | 79.8 % | 48 / 53 | 90.6 % |
-| `src/ArnServerRemote.cpp` | 214 | 171 | 79.9 % | 18 / 21 | 85.7 % |
+| `src/ArnPersist.cpp` | 737 | 639 | 86.7 % | 56 / 71 | 78.9 % |
+| `src/ArnServer.cpp` | 322 | 288 | 89.4 % | 52 / 53 | 98.1 % |
+| `src/ArnServerRemote.cpp` | 214 | 188 | 87.9 % | 20 / 21 | 95.2 % |
 
 ### Script
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnInc/ArnInterface.hpp` | 36 | 9 | 25.0 % | 7 / 26 | 26.9 % |
-| `src/ArnInc/ArnScript.hpp` | 8 | 0 | 0.0 % | 0 / 4 | 0.0 % |
-| `src/ArnInc/ArnScriptJob.hpp` | 4 | 2 | 50.0 % | 2 / 4 | 50.0 % |
+| `src/ArnInc/ArnInterface.hpp` | 36 | 36 | 100.0 % | 26 / 26 | 100.0 % |
+| `src/ArnInc/ArnScript.hpp` | 8 | 6 | 75.0 % | 3 / 4 | 75.0 % |
+| `src/ArnInc/ArnScriptJob.hpp` | 4 | 3 | 75.0 % | 3 / 4 | 75.0 % |
 | `src/ArnInc/ArnScriptJobs.hpp` | 10 | 10 | 100.0 % | 3 / 3 | 100.0 % |
-| `src/ArnScript.cpp` | 202 | 114 | 56.4 % | 21 / 42 | 50.0 % |
-| `src/ArnScriptJob.cpp` | 308 | 232 | 75.3 % | 41 / 57 | 71.9 % |
-| `src/ArnScriptJobs.cpp` | 234 | 209 | 89.3 % | 33 / 36 | 91.7 % |
+| `src/ArnScript.cpp` | 202 | 195 | 96.5 % | 41 / 42 | 97.6 % |
+| `src/ArnScriptJob.cpp` | 308 | 304 | 98.7 % | 55 / 57 | 96.5 % |
+| `src/ArnScriptJobs.cpp` | 234 | 232 | 99.1 % | 36 / 36 | 100.0 % |
 
 ### QML
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnInc/ArnQml.hpp` | 59 | 7 | 11.9 % | 8 / 34 | 23.5 % |
-| `src/ArnQml.cpp` | 347 | 132 | 38.0 % | 26 / 64 | 40.6 % |
-| `src/ArnQmlMQt.cpp` | 37 | 0 | 0.0 % | 0 / 11 | 0.0 % |
+| `src/ArnInc/ArnQml.hpp` | 57 | 53 | 93.0 % | 31 / 33 | 93.9 % |
+| `src/ArnQml.cpp` | 356 | 326 | 91.6 % | 57 / 65 | 87.7 % |
+| `src/ArnQmlMQt.cpp` | 37 | 37 | 100.0 % | 11 / 11 | 100.0 % |
 | `src/ArnQmlMSystem.cpp` | 72 | 58 | 80.6 % | 7 / 8 | 87.5 % |
 
 ### Discover
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnDiscover.cpp` | 523 | 275 | 52.6 % | 48 / 89 | 53.9 % |
-| `src/ArnDiscoverConnect.cpp` | 248 | 106 | 42.7 % | 12 / 29 | 41.4 % |
+| `src/ArnDiscover.cpp` | 523 | 462 | 88.3 % | 80 / 89 | 89.9 % |
+| `src/ArnDiscoverConnect.cpp` | 248 | 231 | 93.1 % | 27 / 29 | 93.1 % |
 | `src/ArnDiscoverRemote.cpp` | 141 | 119 | 84.4 % | 13 / 18 | 72.2 % |
-| `src/ArnInc/ArnDiscover.hpp` | 13 | 10 | 76.9 % | 17 / 20 | 85.0 % |
+| `src/ArnInc/ArnDiscover.hpp` | 17 | 17 | 100.0 % | 22 / 22 | 100.0 % |
 | `src/ArnInc/ArnDiscoverConnect.hpp` | 1 | 1 | 100.0 % | 2 / 2 | 100.0 % |
 | `src/ArnInc/ArnDiscoverRemote.hpp` | 1 | 1 | 100.0 % | 1 / 2 | 50.0 % |
 
 ### ZeroConf
 | File | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `src/ArnInc/ArnZeroConf.hpp` | 37 | 35 | 94.6 % | 24 / 25 | 96.0 % |
-| `src/ArnZeroConf.cpp` | 489 | 373 | 76.3 % | 59 / 78 | 75.6 % |
+| `src/ArnInc/ArnZeroConf.hpp` | 37 | 37 | 100.0 % | 25 / 25 | 100.0 % |
+| `src/ArnZeroConf.cpp` | 489 | 437 | 89.4 % | 74 / 78 | 94.9 % |
 
 ## Per class
 
-Sorted by line coverage within each module (lowest first). This table lists only classes with at least 5 counted lines. The small helper types left out are the `MQ_DECLARE_*` enum and flag structs (e.g. `Arn::ObjectMode`, `ArnRpc::Invoke`), slot structs and file init code. Together they have 72 lines, of which 66 run.
+Sorted by line coverage within each module (lowest first). This table lists only classes with at least 5 counted lines. The small helper types left out are the `MQ_DECLARE_*` enum and flag structs (e.g. `Arn::ObjectMode`, `ArnRpc::Invoke`), slot structs and file init code. Together they have 72 lines, of which 68 run.
+
 
 ### Base
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `Arn::XStringMap` | 605 | 549 | 90.7 % | 66 / 85 | 77.6 % |
 | `Arn::EnumTxt` | 446 | 407 | 91.3 % | 41 / 48 | 85.4 % |
-| `Arn` (namespace functions) | 199 | 194 | 97.5 % | 51 / 52 | 98.1 % |
+| `Arn::XStringMap` | 605 | 559 | 92.4 % | 71 / 85 | 83.5 % |
+| `Arn` | 199 | 194 | 97.5 % | 51 / 52 | 98.1 % |
 | `Arn::EnumTxt::EnumTxtKey` | 14 | 14 | 100.0 % | 2 / 2 | 100.0 % |
 | `Arn::EnumTxt::SubEnumEntry` | 6 | 6 | 100.0 % | 1 / 1 | 100.0 % |
 | `ArnRegExp` | 13 | 13 | 100.0 % | 5 / 5 | 100.0 % |
@@ -197,19 +213,19 @@ Sorted by line coverage within each module (lowest first). This table lists only
 ### Core
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `ArnEvAtomicOp` | 18 | 0 | 0.0 % | 0 / 7 | 0.0 % |
-| `ArnAdaptItem` | 390 | 124 | 31.8 % | 25 / 90 | 27.8 % |
 | `ArnItemValve` | 55 | 42 | 76.4 % | 9 / 13 | 69.2 % |
-| `(file) ArnBasicItem` | 9 | 7 | 77.8 % | 1 / 1 | 100.0 % |
 | `ArnCoreItem` | 27 | 21 | 77.8 % | 5 / 7 | 71.4 % |
 | `ArnPipe` | 86 | 68 | 79.1 % | 15 / 22 | 68.2 % |
-| `ArnBasicItem` | 693 | 558 | 80.5 % | 94 / 109 | 86.2 % |
-| `ArnM` | 573 | 478 | 83.4 % | 53 / 58 | 91.4 % |
+| `ArnBasicItem` | 698 | 588 | 84.2 % | 98 / 109 | 89.9 % |
+| `ArnM` | 573 | 483 | 84.3 % | 53 / 58 | 91.4 % |
 | `ArnEvModeChange` | 16 | 14 | 87.5 % | 5 / 6 | 83.3 % |
-| `ArnLink` | 719 | 638 | 88.7 % | 70 / 71 | 98.6 % |
+| `ArnEvAtomicOp` | 18 | 16 | 88.9 % | 6 / 7 | 85.7 % |
 | `ArnThreadComCaller` | 19 | 17 | 89.5 % | 4 / 4 | 100.0 % |
-| `ArnItem` | 307 | 289 | 94.1 % | 87 / 91 | 95.6 % |
+| `ArnItem` | 307 | 290 | 94.5 % | 87 / 91 | 95.6 % |
+| `ArnLink` | 719 | 681 | 94.7 % | 70 / 71 | 98.6 % |
 | `ArnEvent` | 76 | 72 | 94.7 % | 13 / 14 | 92.9 % |
+| `ArnAdaptItem` | 390 | 373 | 95.6 % | 86 / 90 | 95.6 % |
+| `(file) ArnBasicItem` | 9 | 9 | 100.0 % | 1 / 1 | 100.0 % |
 | `ArnBasicItemEventHandler` | 28 | 28 | 100.0 % | 4 / 4 | 100.0 % |
 | `ArnEvLinkCreate` | 21 | 21 | 100.0 % | 7 / 7 | 100.0 % |
 | `ArnEvMonitor` | 19 | 19 | 100.0 % | 7 / 7 | 100.0 % |
@@ -227,14 +243,14 @@ Sorted by line coverage within each module (lowest first). This table lists only
 ### Client
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `ArnDependOffer` | 49 | 35 | 71.4 % | 8 / 13 | 61.5 % |
-| `ArnDepend` | 129 | 105 | 81.4 % | 14 / 18 | 77.8 % |
-| `ArnMonitor` | 216 | 176 | 81.5 % | 26 / 31 | 83.9 % |
-| `ArnRpc` | 929 | 758 | 81.6 % | 49 / 60 | 81.7 % |
-| `ArnClient` | 645 | 529 | 82.0 % | 73 / 89 | 82.0 % |
+| `ArnClient` | 645 | 537 | 83.3 % | 74 / 89 | 83.1 % |
+| `ArnMonitor` | 216 | 180 | 83.3 % | 27 / 31 | 87.1 % |
+| `ArnRpc` | 929 | 784 | 84.4 % | 51 / 60 | 85.0 % |
+| `ArnDepend` | 129 | 112 | 86.8 % | 15 / 18 | 83.3 % |
 | `ArnSyncLogin` | 159 | 139 | 87.4 % | 22 / 23 | 95.7 % |
-| `ArnSync` | 1570 | 1387 | 88.3 % | 105 / 114 | 92.1 % |
 | `ArnItemNetEar` | 44 | 39 | 88.6 % | 4 / 4 | 100.0 % |
+| `ArnSync` | 1570 | 1435 | 91.4 % | 107 / 114 | 93.9 % |
+| `ArnDependOffer` | 49 | 45 | 91.8 % | 12 / 13 | 92.3 % |
 | `ArnSapi` | 51 | 48 | 94.1 % | 11 / 12 | 91.7 % |
 | `ArnDynamicSignals` | 38 | 36 | 94.7 % | 3 / 3 | 100.0 % |
 | `ArnItemNet` | 193 | 186 | 96.4 % | 42 / 45 | 93.3 % |
@@ -247,11 +263,11 @@ Sorted by line coverage within each module (lowest first). This table lists only
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
 | `ArnVcs` | 29 | 5 | 17.2 % | 2 / 14 | 14.3 % |
-| `ArnServer` | 236 | 175 | 74.2 % | 35 / 40 | 87.5 % |
-| `ArnPersist` | 679 | 529 | 77.9 % | 46 / 54 | 85.2 % |
-| `ArnServerRemoteSession` | 159 | 125 | 78.6 % | 10 / 11 | 90.9 % |
 | `ArnSslServer` | 19 | 15 | 78.9 % | 4 / 4 | 100.0 % |
-| `ArnServerRemote` | 57 | 48 | 84.2 % | 10 / 12 | 83.3 % |
+| `ArnServerRemoteSession` | 159 | 137 | 86.2 % | 11 / 11 | 100.0 % |
+| `ArnServer` | 236 | 206 | 87.3 % | 39 / 40 | 97.5 % |
+| `ArnPersist` | 679 | 605 | 89.1 % | 51 / 54 | 94.4 % |
+| `ArnServerRemote` | 57 | 53 | 93.0 % | 11 / 12 | 91.7 % |
 | `(file) ArnPersist` | 9 | 9 | 100.0 % | 2 / 2 | 100.0 % |
 | `ArnItemPersist` | 30 | 30 | 100.0 % | 12 / 12 | 100.0 % |
 | `ArnServerSession` | 69 | 69 | 100.0 % | 12 / 12 | 100.0 % |
@@ -259,56 +275,58 @@ Sorted by line coverage within each module (lowest first). This table lists only
 ### Script
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `ArnDepJs` | 15 | 0 | 0.0 % | 0 / 5 | 0.0 % |
-| `ArnDepOfferJs` | 6 | 0 | 0.0 % | 0 / 2 | 0.0 % |
-| `ArnMonitorJs` | 6 | 0 | 0.0 % | 0 / 2 | 0.0 % |
-| `ArnInterface` | 36 | 9 | 25.0 % | 7 / 26 | 26.9 % |
-| `ArnScriptJobFactory` | 16 | 4 | 25.0 % | 2 / 4 | 50.0 % |
-| `ArnItemJs` | 94 | 32 | 34.0 % | 7 / 22 | 31.8 % |
-| `ArnScriptJobControl` | 89 | 64 | 71.9 % | 10 / 14 | 71.4 % |
-| `ArnScriptJobSingle` | 47 | 34 | 72.3 % | 4 / 6 | 66.7 % |
-| `ArnScriptJob` | 8 | 6 | 75.0 % | 3 / 5 | 60.0 % |
-| `ArnScriptJobB` | 162 | 124 | 76.5 % | 20 / 30 | 66.7 % |
-| `ArnScriptJobs` | 106 | 95 | 89.6 % | 11 / 12 | 91.7 % |
-| `ArnScript` | 83 | 76 | 91.6 % | 12 / 13 | 92.3 % |
-| `ArnScriptWatchdog` | 37 | 36 | 97.3 % | 8 / 8 | 100.0 % |
+| `ArnScriptJob` | 8 | 7 | 87.5 % | 4 / 5 | 80.0 % |
+| `ArnScript` | 83 | 77 | 92.8 % | 12 / 13 | 92.3 % |
+| `ArnItemJs` | 94 | 91 | 96.8 % | 21 / 22 | 95.5 % |
+| `ArnScriptJobB` | 162 | 158 | 97.5 % | 28 / 30 | 93.3 % |
 | `ArnScriptWatchdogThread` | 55 | 54 | 98.2 % | 11 / 11 | 100.0 % |
+| `ArnScriptJobs` | 106 | 105 | 99.1 % | 12 / 12 | 100.0 % |
+| `ArnDepJs` | 15 | 15 | 100.0 % | 5 / 5 | 100.0 % |
+| `ArnDepOfferJs` | 6 | 6 | 100.0 % | 2 / 2 | 100.0 % |
+| `ArnInterface` | 36 | 36 | 100.0 % | 26 / 26 | 100.0 % |
 | `ArnJsGlobal` | 6 | 6 | 100.0 % | 2 / 2 | 100.0 % |
+| `ArnMonitorJs` | 6 | 6 | 100.0 % | 2 / 2 | 100.0 % |
+| `ArnScriptJobControl` | 89 | 89 | 100.0 % | 14 / 14 | 100.0 % |
+| `ArnScriptJobFactory` | 16 | 16 | 100.0 % | 4 / 4 | 100.0 % |
+| `ArnScriptJobSingle` | 47 | 47 | 100.0 % | 6 / 6 | 100.0 % |
 | `ArnScriptJobThread` | 14 | 14 | 100.0 % | 3 / 3 | 100.0 % |
 | `ArnScriptJobs::JobSlot` | 9 | 9 | 100.0 % | 1 / 1 | 100.0 % |
+| `ArnScriptWatchdog` | 37 | 37 | 100.0 % | 8 / 8 | 100.0 % |
 | `ArnScriptWatchdogRun` | 12 | 12 | 100.0 % | 4 / 4 | 100.0 % |
 
 ### QML
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `Arn::QmlMQtObject` | 37 | 0 | 0.0 % | 0 / 11 | 0.0 % |
-| `ArnNetworkAccessManager` | 26 | 0 | 0.0 % | 0 / 2 | 0.0 % |
-| `ArnNetworkReply` | 80 | 0 | 0.0 % | 0 / 15 | 0.0 % |
-| `ArnSapiQml` | 41 | 0 | 0.0 % | 0 / 8 | 0.0 % |
-| `Arn::XStringMapQml` | 48 | 15 | 31.2 % | 6 / 21 | 28.6 % |
-| `ArnItemQml` | 110 | 38 | 34.5 % | 8 / 26 | 30.8 % |
-| `ArnMonitorQml` | 32 | 21 | 65.6 % | 6 / 10 | 60.0 % |
 | `Arn::QmlMFileIO` | 68 | 54 | 79.4 % | 6 / 7 | 85.7 % |
+| `ArnNetworkAccessManager` | 26 | 21 | 80.8 % | 2 / 2 | 100.0 % |
+| `ArnNetworkReply` | 80 | 68 | 85.0 % | 11 / 15 | 73.3 % |
+| `ArnSapiQml` | 41 | 37 | 90.2 % | 6 / 8 | 75.0 % |
 | `Arn::QmlMSys` | 26 | 24 | 92.3 % | 2 / 3 | 66.7 % |
+| `ArnItemQml` | 110 | 102 | 92.7 % | 24 / 26 | 92.3 % |
+| `ArnMonitorQml` | 32 | 30 | 93.8 % | 9 / 10 | 90.0 % |
+| `Arn::XStringMapQml` | 55 | 54 | 98.2 % | 21 / 21 | 100.0 % |
+| `Arn::QmlMQtObject` | 37 | 37 | 100.0 % | 11 / 11 | 100.0 % |
 | `ArnQml` | 40 | 40 | 100.0 % | 7 / 7 | 100.0 % |
 
 ### Discover
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `ArnDiscoverResolver` | 23 | 0 | 0.0 % | 0 / 9 | 0.0 % |
-| `ArnDiscoverConnector` | 249 | 107 | 43.0 % | 14 / 31 | 45.2 % |
-| `ArnDiscoverBrowserB` | 299 | 130 | 43.5 % | 18 / 35 | 51.4 % |
-| `ArnDiscoverInfo` | 79 | 41 | 51.9 % | 13 / 25 | 52.0 % |
-| `ArnDiscoverBrowser` | 9 | 7 | 77.8 % | 3 / 4 | 75.0 % |
 | `ArnDiscoverRemote` | 142 | 120 | 84.5 % | 14 / 20 | 70.0 % |
 | `ArnDiscoverAdvertise` | 123 | 104 | 84.6 % | 21 / 26 | 80.8 % |
+| `ArnDiscoverResolver` | 23 | 20 | 87.0 % | 8 / 9 | 88.9 % |
+| `ArnDiscoverBrowserB` | 299 | 266 | 89.0 % | 33 / 35 | 94.3 % |
+| `ArnDiscoverInfo` | 79 | 73 | 92.4 % | 24 / 25 | 96.0 % |
+| `ArnDiscoverConnector` | 249 | 232 | 93.2 % | 29 / 31 | 93.5 % |
+| `ArnDiscoverBrowser` | 13 | 13 | 100.0 % | 6 / 6 | 100.0 % |
 
 ### ZeroConf
 | Class | Lines | Run | Line cov | Functions run | Func cov |
 |---|---:|---:|---:|---:|---:|
-| `ArnZeroConfLookup` | 81 | 45 | 55.6 % | 8 / 15 | 53.3 % |
-| `ArnZeroConfResolve` | 75 | 56 | 74.7 % | 12 / 15 | 80.0 % |
-| `ArnZeroConfB` | 157 | 126 | 80.3 % | 25 / 30 | 83.3 % |
+CHECK sums equal total: True {'lines': 12895, 'hit': 11626, 'funcs': 2112, 'fhit': 1933}
+
 | `ArnZeroConfIntern` | 45 | 37 | 82.2 % | 3 / 4 | 75.0 % |
-| `ArnZeroConfBrowser` | 76 | 63 | 82.9 % | 10 / 13 | 76.9 % |
+| `ArnZeroConfLookup` | 81 | 68 | 84.0 % | 14 / 15 | 93.3 % |
 | `ArnZeroConfRegister` | 91 | 80 | 87.9 % | 18 / 19 | 94.7 % |
+| `ArnZeroConfB` | 157 | 141 | 89.8 % | 29 / 30 | 96.7 % |
+| `ArnZeroConfResolve` | 75 | 72 | 96.0 % | 15 / 15 | 100.0 % |
+| `ArnZeroConfBrowser` | 76 | 75 | 98.7 % | 13 / 13 | 100.0 % |

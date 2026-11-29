@@ -1,7 +1,7 @@
 // ArnLib function test helper: runs one case in this fresh process.
 // Usage: ArnFTestProc <mode>, mode = normal | worker | beforeApp | destroyRoot  (ArnM life)
 //                                  | preemDelete | preemExit                    (script jobs)
-//                                  | coopWatchdog top|init|enter                (script jobs)
+//                                  | coopWatchdog top|init|enter | preemRestart (script jobs)
 //                                  | providerFolder | noCreateType               (Arn objects)
 // Built with asserts on (debug).
 // Results are printed as "FT key=value" lines on stdout. Exit code 0, or 2 for an unknown mode.
@@ -291,6 +291,37 @@ int  main( int argc, char* argv[])
         }  // Jobs deleted with owner, no event loop running
         ftReportStopped( path);
         return ret;
+    }
+
+    if (mode == "preemRestart") {  // A changed script restarts a preemptive job with the new script
+        QCoreApplication  app( argc, argv);
+        ArnM::setConsoleError( false);
+        FtJobFactory  factory;
+        ArnScriptJobs*  jobs = new ArnScriptJobs;
+        jobs->setFactory( &factory);
+        ArnScriptJobControl*  ctrl = new ArnScriptJobControl( jobs);
+        ctrl->setName("FtRestartJob");
+        ctrl->setScript(
+            "var n = 0;"
+            "function jobInit() {}"
+            "function jobEnter() { n++;  arn.setIntNum('/ft/pr/old', n);  job.yield(); }"
+            "function jobLeave() {}");
+        jobs->addJob( ctrl);
+        jobs->start( ArnScriptJobs::Type::Preemptive);
+        ftOut("oldRunning", ftWaitValue("/ft/pr/old", 5, 5000));
+
+        ctrl->setScript(
+            "var m = 0;"
+            "function jobInit() {}"
+            "function jobEnter() { m++;  arn.setIntNum('/ft/pr/new', m);  job.yield(); }"
+            "function jobLeave() {}");
+        ftOut("newRunning", ftWaitValue("/ft/pr/new", 5, 5000));
+        int  oldN = ArnM::valueInt("/ft/pr/old");
+        ftRunEvents( 200);
+        ftOut("oldStopped", ArnM::valueInt("/ft/pr/old") == oldN);
+        delete jobs;
+        ftOut("done", 1);
+        return 0;
     }
 
     if (mode == "coopWatchdog") {  // M26: endless loop in script setup or first jobEnter is aborted

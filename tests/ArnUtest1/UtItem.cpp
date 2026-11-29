@@ -76,6 +76,8 @@ private slots:
     void  testAdaptItem();
     void  testAdaptItemThread();
     void  testAdaptItemPipe();
+    void  testAdaptItemApi();
+    void  testAdaptItemModesAndEvents();
     void  testArnMValues();
     void  testArnMTree();
     void  testArnMFile();
@@ -613,6 +615,138 @@ void  UtItem::testAdaptItemPipe()
     pv = QByteArray("ab");
     QTRY_COMPARE_WITH_TIMEOUT( UtAdaptRec::count(), 2, 1000);
     QCOMPARE( UtAdaptRec::take(), QList<QByteArray>() << "12" << "ab");
+}
+
+
+//// ArnAdaptItem value API: all setters, operators and conversions, info and import/export
+void  UtItem::testAdaptItemApi()
+{
+    const QString  path = "/ut/item/adaptApi/v";
+    ArnAdaptItem  ad;
+    QVERIFY( ad.open( path));
+    ad.setIgnoreSameValue( false);
+    QVERIFY( !ad.isIgnoreSameValue());
+    QCOMPARE( ad.name( Arn::NameF()), QString("v"));
+    QVERIFY( ad.itemId() > 0);
+    QVERIFY( ad.linkId() > 0);
+    QVERIFY( ad.refCount() >= 1);
+    QVERIFY( !ad.isFolder());
+    QVERIFY( !ad.isProvider());
+    QVERIFY( ad.thread() == QThread::currentThread());
+    ad.mutex().lock();  // Recursive, the item can still be used
+    ad.setValue( 1);
+    ad.mutex().unlock();
+
+    ad.setValue( 7);
+    QCOMPARE( ad.toInt(), 7);
+    QCOMPARE( ad.type().e, Arn::DataType::Int);
+    ad.setValue( ARNREAL( 2.5));
+    QCOMPARE( ad.toReal(), ARNREAL( 2.5));
+    QCOMPARE( ad.toDouble(), 2.5);
+    ad.setValue( true);
+    QVERIFY( ad.toBool());
+    ad.setValue( QString("text"));
+    QCOMPARE( ad.toString(), QString("text"));
+    ad.setValue( QByteArray("bytes"));
+    QCOMPARE( ad.toByteArray(), QByteArray("bytes"));
+    ad.setValue( QVariant( QPoint( 1, 2)));
+    QCOMPARE( ad.toVariant().toPoint(), QPoint( 1, 2));
+    ad.setValue( "chars");
+    QCOMPARE( ad.toString(), QString("chars"));
+    ad.setValue( uint( 4000000000u));
+    QCOMPARE( ad.toUInt(), uint( 4000000000u));
+    ad.setValue( qint64( -5000000000LL));
+    QCOMPARE( ad.toInt64(), qint64( -5000000000LL));
+    ad.setValue( quint64( 9000000000ULL));
+    QCOMPARE( ad.toUInt64(), quint64( 9000000000ULL));
+
+    ad = 3;                       QCOMPARE( ad.toInt(), 3);
+    ad += 4;                      QCOMPARE( ad.toInt(), 7);
+    ad = ARNREAL( 1.25);          QCOMPARE( ad.toReal(), ARNREAL( 1.25));
+    ad += ARNREAL( 0.5);          QCOMPARE( ad.toReal(), ARNREAL( 1.75));
+    ad = QString("s");            QCOMPARE( ad.toString(), QString("s"));
+    ad = QByteArray("b");         QCOMPARE( ad.toByteArray(), QByteArray("b"));
+    ad = QVariant( 42);           QCOMPARE( ad.toInt(), 42);
+    ad = "c";                     QCOMPARE( ad.toString(), QString("c"));
+    ad = uint( 5);                QCOMPARE( ad.toUInt(), uint( 5));
+    ad = qint64( 6);              QCOMPARE( ad.toInt64(), qint64( 6));
+    ad = quint64( 8);             QCOMPARE( ad.toUInt64(), quint64( 8));
+    ad.setValue( 0x0f);
+    ad.setBits( 0xf0, 0x20);      QCOMPARE( ad.toInt(), 0x2f);
+    ad.addValue( 1);              QCOMPARE( ad.toInt(), 0x30);
+    ad.addValue( ARNREAL( 0.5));  QCOMPARE( ad.toReal(), ARNREAL( 48.5));
+
+    ArnAdaptItem  other;
+    QVERIFY( other.open("/ut/item/adaptApi/o"));
+    other = 99;
+    ad = other;                   QCOMPARE( ad.toInt(), 99);
+    other = 98;
+    ad.setValue( other);          QCOMPARE( ad.toInt(), 98);
+
+    QByteArray  exported = ad.arnExport();
+    ad = 0;
+    ad.arnImport( exported);
+    QCOMPARE( ad.toInt(), 98);
+
+    //// Copy: same link, callbacks copied
+    ad.setChangedCallback( &UtAdaptRec::changedCB);
+    ad.setLinkDestroyedCallback( &UtAdaptRec::destroyedCB);
+    ArnAdaptItem  copy( ad);
+    QVERIFY( copy.isOpen());
+    QCOMPARE( copy.path(), ad.path());
+    QVERIFY( copy.ChangedCallback() == &UtAdaptRec::changedCB);
+    QVERIFY( copy.linkDestroyedCallback() == &UtAdaptRec::destroyedCB);
+    QVERIFY( !copy.arnEventCallback());
+
+    copy.close();
+    QVERIFY( !copy.isOpen());
+    ad.destroyLink();
+    QVERIFY( !ArnM::exist( path));
+}
+
+
+static QList<int>  utAdaptEvIdx;
+static void  utAdaptEvCB( QEvent* ev, int evIdx)  { Q_UNUSED(ev)  utAdaptEvIdx += evIdx; }
+
+//// ArnAdaptItem modes, reference and uncrossed, the event callback gets the ArnEvents
+void  UtItem::testAdaptItemModesAndEvents()
+{
+    utAdaptEvIdx.clear();
+    ArnAdaptItem  ad;
+    ad.setArnEventCallback( &utAdaptEvCB);
+    QVERIFY( ad.arnEventCallback() == &utAdaptEvCB);
+    ad.addMode( Arn::ObjectMode::Save);
+    QVERIFY( ad.open("/ut/item/adaptMode/v"));
+    QVERIFY( ad.isSaveMode());
+    QVERIFY( ad.getMode().is( Arn::ObjectMode::Save));
+    ad.setMaster();
+    QVERIFY( ad.isMaster());
+    QVERIFY( ad.syncMode().is( Arn::ObjectSyncMode::Master));
+    ad.setAutoDestroy();
+    QVERIFY( ad.isAutoDestroy());
+    ad.setBiDirMode();
+    QVERIFY( ad.isBiDirMode());
+    QVERIFY( ArnM::exist("/ut/item/adaptMode/v!"));
+    ad.setUncrossed();
+    QVERIFY( ad.isUncrossed());
+    ad.setUncrossed( false);
+
+    ArnItem  other("/ut/item/adaptMode/v");
+    other.setPipeMode();  // Mode change event to the adapt item: pipe mode never ignores same value
+    QTRY_VERIFY_WITH_TIMEOUT( ad.isPipeMode(), 1000);
+    QVERIFY( !ad.isIgnoreSameValue());
+    ArnItem  prov("/ut/item/adaptMode/v!");  // Bidir: the provider side writes to the value
+    prov = 5;
+    QTRY_VERIFY_WITH_TIMEOUT( utAdaptEvIdx.contains( ArnEvent::Idx::ValueChange), 1000);
+    QVERIFY( utAdaptEvIdx.contains( ArnEvent::Idx::ModeChange));
+
+    ArnAdaptItem  pipe;
+    pipe.setPipeMode();
+    QVERIFY( pipe.open("/ut/item/adaptMode/p"));
+    QVERIFY( pipe.isPipeMode());
+    ArnAdaptItem  folder;
+    QVERIFY( folder.open("/ut/item/adaptMode/"));
+    QVERIFY( folder.isFolder());
 }
 
 

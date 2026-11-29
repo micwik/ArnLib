@@ -101,6 +101,9 @@ private slots:
     void  testSyncMode();
     void  testNullNotSynced();
     void  testAutoDestroy();
+    void  testAtomicOpOverNet();
+    void  testRemoteKillDone();
+    void  testServerSettings();
     void  testRemoteDeletedSessionFolder();
     void  testDestroyGlobalLocal();
     void  testAtomicOpNet();
@@ -808,6 +811,110 @@ void  UtNet2::testHostListServerClose()
     client->close();
     delete client;  client = nullptr;
     QTest::qWait( 50);
+}
+
+
+//// Atomic ops on a bidir client item go to the server, where the atomic op provider does them
+void  UtNet2::testAtomicOpOverNet()
+{
+    const QString  base = "/ut/net2/atom/";
+    ArnItem  sv;  // Server provider side, it does the ops on the value
+    sv.setAtomicOpProvider();
+    QVERIFY( sv.open( base + "srv/v!"));
+    sv = 10;
+    QCOMPARE( ArnM::valueInt( base + "srv/v"), 10);
+    setupConnected( base);
+    ArnItem  cv;
+    cv.setBiDirMode();
+    QVERIFY( cv.open( base + "cli/v"));
+    QTRY_COMPARE_WITH_TIMEOUT( cv.toInt(), 10, 3000);
+
+    cv.addValue( 5);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/v"), 15, 3000);
+    QTRY_COMPARE_WITH_TIMEOUT( cv.toInt(), 15, 3000);
+    cv.setBits( 0xf0, 0x30);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/v"), 0x3f, 3000);  // 15 = 0x0f, bits 4..7 set to 3
+    cv.addValue( ARNREAL( 0.5));
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueDouble( base + "srv/v"), 63.5, 3000);
+}
+
+
+//// ArnServerRemote session poll: traffic and uptime values, a 10 s kill countdown to the end
+//// (the session is gone after the kill)
+void  UtNet2::testRemoteKillDone()
+{
+    newServer();
+    server->start( 0, QHostAddress::LocalHost);
+    ArnServerRemote  remote;
+    remote.startUseServer( server);
+    newClient();
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_VERIFY_WITH_TIMEOUT( !sessionPath().isEmpty(), 3000);
+    QString  sPath = sessionPath();
+
+    QSignalSpy  spyKill( client, SIGNAL(killRequested()));
+    QSignalSpy  spyChat( client, SIGNAL(chatReceived(QString,int)));
+    ArnItem  kill( sPath + "Kill/value");
+    kill = int( ArnServerRemoteSessionKillMode::Delay10Sec);
+    //// Polled every second during the countdown: traffic and uptime are set (each 5th poll)
+    QTRY_VERIFY_WITH_TIMEOUT( ArnM::valueInt( sPath + "Traffic/value") > 0, 7000);
+    QVERIFY( ArnM::valueInt( sPath + "Traffic/In/value") > 0);
+    QVERIFY( ArnM::valueInt( sPath + "Traffic/Out/value") > 0);
+    QVERIFY( ArnM::exist( sPath + "UpTime/value"));
+    QTRY_COMPARE_WITH_TIMEOUT( spyKill.count(), 1, 14000);
+    bool  hasCount = false;
+    for (int i = 0; i < spyChat.count(); ++i)
+        hasCount |= spyChat.at(i).at(0).toString().contains("kill in");
+    QVERIFY( hasCount);
+    QCOMPARE( spyChat.last().at(0).toString(), QString("Arn Connection kill Request from server"));
+}
+
+
+//// ArnServer settings are limited to their range, a too long line after login closes the session
+void  UtNet2::testServerSettings()
+{
+    const QString  base = "/ut/net2/sset/";
+    newServer( true);
+    QVERIFY( server->isDemandLogin());
+    server->setReceiveLineMax( 0);
+    QCOMPARE( server->receiveLineMax(), int( Arn::receiveLineMaxPreLogin));
+    server->setReceiveLineMax( 0x7fffffff);
+    QCOMPARE( server->receiveLineMax(), int( Arn::receiveLineMaxLimit));
+    server->setReceiveLineMax( Arn::receiveLineMaxPreLogin);  // Lowest, 1 MB
+    server->setPipeQueueMax( 0);
+    QCOMPARE( server->pipeQueueMax(), 1);
+    server->setPipeQueueMax( 50);
+    QCOMPARE( server->pipeQueueMax(), 50);
+    server->setSecurityVerMin( 0);
+    QCOMPARE( server->securityVerMin(), 1);
+    server->setSecurityVerMin( 999);
+    QCOMPARE( server->securityVerMin(), int( Arn::securityVerMax));
+    server->setSecurityVerMin( 1);
+    server->setNoLoginNets( QStringList() << "localhost" << "notANet");  // Invalid: logged, never matches
+    QCOMPARE( server->noLoginNets(), QStringList() << "localhost" << "notANet");  // As given
+    QVERIFY( !server->isDemandLoginNet( QHostAddress::LocalHost));
+    QVERIFY( !server->isDemandLoginNet( QHostAddress::LocalHostIPv6));
+    QVERIFY( server->isDemandLoginNet( QHostAddress("203.0.113.7")));
+    server->start( 0, QHostAddress::LocalHost);
+    QCOMPARE( server->listenAddress(), QHostAddress( QHostAddress::LocalHost));
+    QVERIFY( server->port() > 0);
+
+    newClient( base);
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);  // No login from localhost
+    ArnItem  big;
+    QVERIFY( big.open( base + "cli/big"));
+    QByteArray  data( Arn::receiveLineMaxPreLogin + 1000, '\0');  // Not compressible (runs are)
+    quint32  r = 12345;
+    for (int i = 0; i < data.size(); ++i) {
+        r = r * 1103515245u + 12345u;
+        data[i] = char( 'A' + ((r >> 16) % 26));
+    }
+    stats.clear();
+    big = data;
+    QTRY_VERIFY_WITH_TIMEOUT( !stats.isEmpty() && (stats.first() != CS::Connected), 5000);
+    QVERIFY( ArnM::valueByteArray( base + "srv/big").size() <= Arn::receiveLineMaxPreLogin);
 }
 
 
