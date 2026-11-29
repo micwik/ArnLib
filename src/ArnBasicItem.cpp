@@ -56,6 +56,7 @@ ArnBasicItemPrivate::ArnBasicItemPrivate()
     _useUncrossed    = false;
     _isStdEvHandler  = true;
     _isAssigning     = false;
+    _isAtomicOpProvider = false;
     _ignoreSameValue = ArnM::defaultIgnoreSameValue();
     _isOnlyEcho      = true;  // Nothing else yet ...
 
@@ -149,6 +150,8 @@ void  ArnBasicItem::setupOpenItem( bool isFolder)
     Q_D(ArnBasicItem);
 
     addMode( Arn::ObjectMode::fromInt( d->_mode));  // Transfer modes to the link
+    if (d->_isAtomicOpProvider)
+        _link->setAtomicOpProvider( true);  // Requested before open (e.g. a QML property)
 }
 
 
@@ -405,16 +408,20 @@ bool  ArnBasicItem::isSaveMode()  const
 
 void  ArnBasicItem::setAtomicOpProvider()
 {
+    Q_D(ArnBasicItem);
+
+    d->_isAtomicOpProvider = true;  // Kept for a later open, as the modes
     if (!_link)  return;
 
     _link->setAtomicOpProvider( true);
-    return;
 }
 
 
 bool  ArnBasicItem::isAtomicOpProvider()  const
 {
-    if (!_link)  return false;
+    Q_D(const ArnBasicItem);
+
+    if (!_link)  return d->_isAtomicOpProvider;
 
     return _link->isAtomicOpProvider();
 }

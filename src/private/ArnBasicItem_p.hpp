@@ -77,6 +77,7 @@ private:
     bool  _isOnlyEcho : 1;
     bool  _isStdEvHandler : 1;
     bool  _isAssigning : 1;
+    bool  _isAtomicOpProvider : 1;  // Requested, also before open (set on the link at open)
 };
 
 #endif // ARNBASICITEM_P_HPP

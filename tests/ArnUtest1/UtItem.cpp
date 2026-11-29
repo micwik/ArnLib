@@ -70,6 +70,7 @@ private slots:
     void  testOpenVariants();
     void  testFolderSignals();
     void  testAtomicOps();
+    void  testAtomicOpProviderBeforeOpen();
     void  testDestroy();
     void  testPipePair();
     void  testAdaptItem();
@@ -463,6 +464,21 @@ void  UtItem::testAtomicOps()
         ArnM::setValue( newPath, 1);
         QVERIFY2( !ArnM::isAtomicOpProvider( newPath), qPrintable( newPath));
     }
+}
+
+
+//// setAtomicOpProvider() before open is kept and set on the link at open (as QML properties do)
+void  UtItem::testAtomicOpProviderBeforeOpen()
+{
+    const QString  path = "/ut/item/atomBefore/pv";
+    ArnItem  it;
+    QVERIFY( !it.isAtomicOpProvider());
+    it.setAtomicOpProvider();
+    QVERIFY( it.isAtomicOpProvider());  // Requested, not open yet
+    QVERIFY( !ArnM::exist( path));
+    QVERIFY( it.open( path));
+    QVERIFY( ArnM::isAtomicOpProvider( path));
+    QVERIFY( it.isAtomicOpProvider());
 }
 
 
