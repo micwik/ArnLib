@@ -42,7 +42,7 @@
 #include <QNetworkAccessManager>
 #include <QVariantMap>
 
-#if QT_VERSION >= QT_VERSION_CHECK( 5, 0, 0)
+#if QT_VERSION >= 0x050000  // Hex form, Qt4 moc can not expand QT_VERSION_CHECK()
 #  include <QtQml>
 #  include <QQmlParserStatus>
 #  include <QQmlNetworkAccessManagerFactory>

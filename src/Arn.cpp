@@ -34,7 +34,7 @@
 #include "ArnInc/ArnCompat.hpp"
 #include <QUuid>
 #include <QStringList>
-#include <QtNumeric>
+#include <qnumeric.h>  // <QtNumeric> does not exist in Qt4
 #include <limits>
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 10, 0)
   #include <QRandomGenerator>
