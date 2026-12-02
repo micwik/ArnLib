@@ -74,6 +74,7 @@ private:
     bool  _syncModeLinkShare : 1;
     bool  _useUncrossed : 1;
     bool  _ignoreSameValue : 1;
+    bool  _isIgnoreSameSet : 1;  // Own setting, otherwise system default
     bool  _isOnlyEcho : 1;
     bool  _isStdEvHandler : 1;
     bool  _isAssigning : 1;

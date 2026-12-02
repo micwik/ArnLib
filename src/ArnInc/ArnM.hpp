@@ -117,7 +117,9 @@ public:
     static void  setConsoleError( bool isConsoleError);
 
     //! Set system default skipping of equal assignment value
-    /*! \param[in] isIgnore If true, assignment of equal value don't give a changed signal.
+    /*! Same as ArnBasicItem::setDefaultIgnoreSameValue(). Used by all items that have not
+     *  called setIgnoreSameValue(), also items already created.
+     *  \param[in] isIgnore If true, assignment of equal value don't give a changed signal.
      */
     static void  setDefaultIgnoreSameValue( bool isIgnore = true);
 
@@ -375,7 +377,6 @@ private:
 
     QVector<QString>  _errTextTab;
     bool  _consoleError;
-    bool  _defaultIgnoreSameValue;
     bool  _skipLocalSysLoading;
     QObject*  _errorLogger;
 

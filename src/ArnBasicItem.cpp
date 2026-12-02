@@ -44,6 +44,7 @@
 
 
 QAtomicInt ArnBasicItemPrivate::_idCount(1);
+bool  ArnBasicItem::_defaultIgnoreSameValue = false;
 
 
 ArnBasicItemPrivate::ArnBasicItemPrivate()
@@ -57,7 +58,8 @@ ArnBasicItemPrivate::ArnBasicItemPrivate()
     _isStdEvHandler  = true;
     _isAssigning     = false;
     _isAtomicOpProvider = false;
-    _ignoreSameValue = ArnM::defaultIgnoreSameValue();
+    _ignoreSameValue = false;
+    _isIgnoreSameSet = false;  // Follow system default
     _isOnlyEcho      = true;  // Nothing else yet ...
 
     _syncMode          = quint8( Arn::ObjectSyncMode());
@@ -118,6 +120,7 @@ void  ArnBasicItem::copyFrom( const ArnBasicItem& other, Arn::LinkFlags openFlag
     d->_syncModeLinkShare = od->_syncModeLinkShare;
     d->_useUncrossed      = od->_useUncrossed;
     d->_ignoreSameValue   = od->_ignoreSameValue;
+    d->_isIgnoreSameSet   = od->_isIgnoreSameSet;
     d->_isOnlyEcho        = od->_isOnlyEcho;
     if (!od->_isStdEvHandler) {  // Custom event handler is shared, not owned
         d->_eventHandler   = od->_eventHandler;
@@ -360,6 +363,7 @@ ArnBasicItem&  ArnBasicItem::setPipeMode()
 
     d->_mode |=  Arn::ObjectMode::Pipe | Arn::ObjectMode::BiDir;
     d->_ignoreSameValue = false;
+    d->_isIgnoreSameSet = true;  // Pipe-mode never IgnoreSameValue, also not by default
     if (!_link)  return *this;
     if (_link->isFolder())  return *this;  // Pipe mode needs a twin, not for a folder
 
@@ -501,6 +505,7 @@ void  ArnBasicItem::setIgnoreSameValue( bool isIgnore)
     Q_D(ArnBasicItem);
 
     d->_ignoreSameValue = isPipeMode() ? false : isIgnore;
+    d->_isIgnoreSameSet = true;
 }
 
 
@@ -508,7 +513,19 @@ bool  ArnBasicItem::isIgnoreSameValue()  const
 {
     Q_D(const ArnBasicItem);
 
-    return d->_ignoreSameValue;
+    return d->_isIgnoreSameSet ? d->_ignoreSameValue : _defaultIgnoreSameValue;
+}
+
+
+void  ArnBasicItem::setDefaultIgnoreSameValue( bool isIgnore)
+{
+    _defaultIgnoreSameValue = isIgnore;
+}
+
+
+bool  ArnBasicItem::defaultIgnoreSameValue()
+{
+    return _defaultIgnoreSameValue;
 }
 
 

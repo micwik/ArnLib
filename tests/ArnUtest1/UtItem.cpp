@@ -79,6 +79,7 @@ private slots:
     void  testAdaptItemApi();
     void  testAdaptItemModesAndEvents();
     void  testArnMValues();
+    void  testDefaultIgnoreSameLive();
     void  testArnMTree();
     void  testArnMFile();
     void  testArnMErrorLog();
@@ -789,6 +790,68 @@ void  UtItem::testArnMValues()
     bool  inThreadMain = true;
     utRunInThread( [&]() { inThreadMain = ArnM::isMainThread(); });
     QVERIFY( !inThreadMain);
+}
+
+
+//// Default ignore same value also affects existing items without own setting
+void  UtItem::testDefaultIgnoreSameLive()
+{
+    bool  oldDef = ArnBasicItem::defaultIgnoreSameValue();
+    ArnBasicItem::setDefaultIgnoreSameValue( false);
+    ArnItem  a("/ut/item/igndef/a");
+    ArnItem  b("/ut/item/igndef/b");
+    b.setIgnoreSameValue( false);  // Own setting
+    QSignalSpy  spyA( &a, SIGNAL(changed(int)));
+    QSignalSpy  spyB( &b, SIGNAL(changed(int)));
+    a = 3;
+    b = 3;
+    QTest::qWait( 30);
+    QCOMPARE( spyA.count(), 1);
+    QCOMPARE( spyB.count(), 1);
+
+    //// Default set after items are created
+    ArnBasicItem::setDefaultIgnoreSameValue( true);
+    QVERIFY( a.isIgnoreSameValue());
+    QVERIFY( !b.isIgnoreSameValue());
+    a = 3;
+    b = 3;
+    QTest::qWait( 30);
+    QCOMPARE( spyA.count(), 1);  // Ignored by default
+    QCOMPARE( spyB.count(), 2);  // Own setting
+
+    //// Via ArnM, same setting
+    ArnM::setDefaultIgnoreSameValue( false);
+    QVERIFY( !ArnBasicItem::defaultIgnoreSameValue());
+    QVERIFY( !ArnM::defaultIgnoreSameValue());
+    QVERIFY( !a.isIgnoreSameValue());
+    a = 3;
+    QTest::qWait( 30);
+    QCOMPARE( spyA.count(), 2);
+    ArnM::setDefaultIgnoreSameValue( true);
+    QVERIFY( ArnBasicItem::defaultIgnoreSameValue());
+    QVERIFY( ArnM::defaultIgnoreSameValue());
+
+    //// Pipe mode never ignores same value, also not by default
+    ArnItem  p("/ut/item/igndef/pipe");
+    QVERIFY( p.isIgnoreSameValue());
+    p.setPipeMode();
+    QVERIFY( !p.isIgnoreSameValue());
+
+    //// Copy keeps own setting or follow of default
+    ArnBasicItem  ba;
+    ba.open("/ut/item/igndef/ba");
+    ArnBasicItem  bb;
+    bb.open("/ut/item/igndef/bb");
+    bb.setIgnoreSameValue( false);
+    ArnBasicItem  copyA( ba);
+    ArnBasicItem  copyB( bb);
+    QVERIFY( copyA.isIgnoreSameValue());
+    QVERIFY( !copyB.isIgnoreSameValue());
+    ArnBasicItem::setDefaultIgnoreSameValue( false);
+    QVERIFY( !copyA.isIgnoreSameValue());
+    QVERIFY( !copyB.isIgnoreSameValue());
+
+    ArnBasicItem::setDefaultIgnoreSameValue( oldDef);
 }
 
 

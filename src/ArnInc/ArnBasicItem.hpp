@@ -250,7 +250,9 @@ public:
     Arn::DataType  type()  const;
 
     //! Set skipping of equal value
-    /*! \param[in] isIgnore If true, assignment of equal value don't give a changed signal.
+    /*! After this call the item no longer follows the system default.
+     *  \param[in] isIgnore If true, assignment of equal value don't give a changed signal.
+     *  \see setDefaultIgnoreSameValue()
      */
     void  setIgnoreSameValue( bool isIgnore = true);
 
@@ -258,6 +260,19 @@ public:
      *  \see setIgnoreSameValue()
      */
     bool  isIgnoreSameValue()  const;
+
+    //! Set system default skipping of equal assignment value
+    /*! Used by all items that have not called setIgnoreSameValue(), also items
+     *  already created. Can be called any time, typically early in main().
+     *  \param[in] isIgnore If true, assignment of equal value don't give a changed signal.
+     *  \see setIgnoreSameValue()
+     */
+    static void  setDefaultIgnoreSameValue( bool isIgnore = true);
+
+    /*! \retval true if default skipping equal assignment value
+     *  \see setDefaultIgnoreSameValue()
+     */
+    static bool  defaultIgnoreSameValue();
 
     //! Add _general mode_ settings for this _Arn Data Object_
     /*! If this ArnItem is in closed state, the added modes will be stored and
@@ -654,6 +669,7 @@ private:
     ArnBasicItemEventHandler*  getThreadEventHandler();
 
     ArnLink*  _link;
+    static bool  _defaultIgnoreSameValue;
 };
 
 #endif // ARNBASICITEM_HPP

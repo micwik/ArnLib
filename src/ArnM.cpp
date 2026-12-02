@@ -156,7 +156,6 @@ ArnM::ArnM()
 
     _timerMetrics           = new QTimer( this);
 
-    _defaultIgnoreSameValue = false;
     _skipLocalSysLoading    = false;
     _root                   = new ArnLink( arnNullptr, "", Arn::LinkFlags::Folder);
 
@@ -1116,13 +1115,13 @@ void  ArnM::setConsoleError( bool isConsoleError)
 
 void  ArnM::setDefaultIgnoreSameValue( bool isIgnore)
 {
-    instance()._defaultIgnoreSameValue = isIgnore;
+    ArnBasicItem::setDefaultIgnoreSameValue( isIgnore);
 }
 
 
 bool  ArnM::defaultIgnoreSameValue()
 {
-    return instance()._defaultIgnoreSameValue;
+    return ArnBasicItem::defaultIgnoreSameValue();
 }
 
 

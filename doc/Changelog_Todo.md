@@ -64,6 +64,8 @@ Done in 4.2
 * Fixed a missing script file and a failed ArnM::saveToFile() reported as success (N13, N14).
 * Added ArnClient signals reply2Get(), reply2Set() and reply2Ls() with decoded value and stat,
 * get from a client never creates a missing path on the server, reply stat is NotFound.
+* Added ArnBasicItem::setDefaultIgnoreSameValue(). The default (also via ArnM) affects existing items
+  that have not called setIgnoreSameValue(), it no longer has to be set before any ArnItem is created.
 * Many more bug fixes from code reviews, see doc/improve_2026.md.
 
 Done in 4.1
