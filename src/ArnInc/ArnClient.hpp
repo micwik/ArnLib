@@ -632,7 +632,8 @@ signals:
     void  replyLs( const QStringList& subItems, const QString& path);
 
     //! Signal emitted for the reply of commandGet()
-    /*! \param[in] value is the decoded value. Invalid if stat is not Ok or the item is Null.
+    /*! A missing path is never created by the server, it gives stat ArnError::NotFound.
+     *  \param[in] value is the decoded value. Invalid if stat is not Ok or the item is Null.
      *  \param[in] path is the remote path.
      *  \param[in] stat is the ArnError code, ArnError::Ok if success.
      *  \note At a server error record the path is the one from the last commandGet(),

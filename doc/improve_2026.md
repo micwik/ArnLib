@@ -227,8 +227,8 @@ Line 758 also skips spaces without checking `startPos < size`.
 **Fix:** `item.openWithFlags(path, createFlag)` in `doCommandGet`, and `isCreateAllow ?` at :1175.
 
 **Done:**
-- `doCommandGet()` creates a missing path only with the Create privilege, same rule as `sync` and `set`. Clients with Create (e.g. `Allow::All`) still create on `get` as before.
-- A client without Create still gets `Rget` with empty data for a missing path (the `Rget` reply is set before the open, so no `err` record), i.e. the same reply as legacy, only the object is no longer created.
+- `doCommandGet()` never creates a missing path, also not for clients with Create (e.g. `Allow::All`, as arn-cl).
+- A missing path gives `Rget` with empty data and `stat=NotFound` (the `Rget` reply is set before the open, so no `err` record), i.e. the same reply as legacy, only the object is no longer created.
 - `doCommandSet()` tests `isCreateAllow` instead of the flags object.
 - `get`, `set` and `sync` open with `SilentError`, so a remote client (also not logged in, on free paths) can't fill the server log with *NotFound* errors. The client still gets the error code.
 

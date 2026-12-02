@@ -63,6 +63,7 @@ Done in 4.2
 * Fixed session folders left after ArnServerRemote delete with connected clients (L45).
 * Fixed a missing script file and a failed ArnM::saveToFile() reported as success (N13, N14).
 * Added ArnClient signals reply2Get(), reply2Set() and reply2Ls() with decoded value and stat,
+* get from a client never creates a missing path on the server, reply stat is NotFound.
 * Many more bug fixes from code reviews, see doc/improve_2026.md.
 
 Done in 4.1

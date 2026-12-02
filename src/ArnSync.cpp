@@ -1724,12 +1724,10 @@ uint  ArnSync::doCommandGet()
 
     _replyMap.add(ARNRECNAME, "Rget").add("path", path);
 
-    bool  isCreateAllow = _allow.is( _allow.Create);
-    Arn::LinkFlags  createFlag = Arn::LinkFlags::flagIf( isCreateAllow, Arn::LinkFlags::CreateAllowed);
-    createFlag.set( Arn::LinkFlags::SilentError);  // Don't log remote missing paths
+    // Get never creates a missing path, don't log remote missing paths
     ArnItemNet  item( _sessionHandler);
-    if (!item.openWithFlags( path, createFlag)) {  // Only create with Create privilege
-        return isCreateAllow ? ArnError::CreateError : ArnError::OpNotAllowed;
+    if (!item.openWithFlags( path, Arn::LinkFlags::SilentError)) {
+        return ArnError::NotFound;
     }
 
     QByteArray  type;

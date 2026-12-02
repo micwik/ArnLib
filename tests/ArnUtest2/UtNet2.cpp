@@ -236,6 +236,16 @@ void  UtNet2::testCommandReply2()
         QCOMPARE( spyGet.at(i).at(1).toString(), QString( base + "srv/" + gets.at(i).first));
         QCOMPARE( spyGet.at(i).at(2).toInt(), int( ArnError::Ok));
     }
+
+    //// get of missing path, not created although client has Create right
+    spyGet.clear();
+    const QString  missing = base + "srv/notThere";
+    client->commandGet( missing);
+    QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), 1, 3000);
+    QVERIFY( !spyGet.at(0).at(0).value<QVariant>().isValid());
+    QCOMPARE( spyGet.at(0).at(1).toString(), missing);
+    QCOMPARE( spyGet.at(0).at(2).toInt(), int( ArnError::NotFound));
+    QVERIFY( !ArnM::exist( missing));
 }
 
 
