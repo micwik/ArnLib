@@ -90,6 +90,8 @@ private slots:
     void  cleanup();
 
     void  testCommands();
+    void  testCommandReply2();
+    void  testCommandReply2Err();
     void  testWhoIAm();
     void  testWhoIAmAfterLogin();
     void  testChatAndKill();
@@ -169,6 +171,96 @@ void  UtNet2::testCommands()
     client->commandVersion();
     QTRY_COMPARE_WITH_TIMEOUT( spyVer.count(), 1, 3000);
     QVERIFY( !spyVer.at(0).at(0).toString().isEmpty());
+}
+
+
+//// reply2Get, reply2Set and reply2Ls with decoded value and stat
+void  UtNet2::testCommandReply2()
+{
+    const QString  base = "/ut/net2/cmd2/";
+    ArnM::setValue( base + "srv/int", 42);
+    ArnM::setValue( base + "srv/ba", QByteArray("\x01\x02" "bytes"));
+    ArnM::setValue( base + "srv/date", QVariant( QDate( 2026, 12, 3)));
+    ArnM::setValue( base + "srv/point", QVariant( QPoint( 3, 4)));
+    ArnM::setValue( base + "srv/sub/b", 2);
+    ArnItem  nullItem( base + "srv/null");  // Exists, but no value
+    setupConnected( QString());
+
+    QSignalSpy  spyGet( client, SIGNAL(reply2Get(QVariant,QString,int)));
+    QSignalSpy  spySet( client, SIGNAL(reply2Set(QString,int)));
+    QSignalSpy  spyLs( client, SIGNAL(reply2Ls(QStringList,QString,int)));
+
+    //// ls
+    client->commandLs( base + "srv/sub/");
+    QTRY_COMPARE_WITH_TIMEOUT( spyLs.count(), 1, 3000);
+    QCOMPARE( spyLs.at(0).at(0).toStringList(), QStringList() << "b");
+    QCOMPARE( spyLs.at(0).at(1).toString(), QString( base + "srv/sub/"));
+    QCOMPARE( spyLs.at(0).at(2).toInt(), int( ArnError::Ok));
+
+    client->commandLs( base + "srv/nofolder/");
+    QTRY_COMPARE_WITH_TIMEOUT( spyLs.count(), 2, 3000);
+    QVERIFY( spyLs.at(1).at(0).toStringList().isEmpty());
+    QCOMPARE( spyLs.at(1).at(1).toString(), QString( base + "srv/nofolder/"));
+    QCOMPARE( spyLs.at(1).at(2).toInt(), int( ArnError::NotFound));
+
+    //// set, also strings conflicting with export code
+    const QStringList  setValues = QStringList() << "plain" << "\tTab first" << QString::fromUtf8("\xc3\xa5\xc3\xa4\xc3\xb6");
+    for (int i = 0; i < setValues.size(); ++i) {
+        client->commandSet( base + "srv/str", setValues.at(i));
+        QTRY_COMPARE_WITH_TIMEOUT( spySet.count(), i + 1, 3000);
+        QCOMPARE( spySet.at(i).at(0).toString(), QString( base + "srv/str"));
+        QCOMPARE( spySet.at(i).at(1).toInt(), int( ArnError::Ok));
+        QCOMPARE( ArnM::valueString( base + "srv/str"), setValues.at(i));
+
+        client->commandGet( base + "srv/str");
+        QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), i + 1, 3000);
+        QCOMPARE( spyGet.at(i).at(0).value<QVariant>(), QVariant( setValues.at(i)));
+        QCOMPARE( spyGet.at(i).at(1).toString(), QString( base + "srv/str"));
+        QCOMPARE( spyGet.at(i).at(2).toInt(), int( ArnError::Ok));
+    }
+    spyGet.clear();
+
+    //// get of different types
+    QList<QPair<QString,QVariant>>  gets;
+    gets << qMakePair( QString("int"),   QVariant( QString("42")))  // Int is exported as text
+         << qMakePair( QString("ba"),    QVariant( QByteArray("\x01\x02" "bytes")))
+         << qMakePair( QString("date"),  QVariant( QDate( 2026, 12, 3)))
+         << qMakePair( QString("point"), QVariant( QPoint( 3, 4)))
+         << qMakePair( QString("null"),  QVariant());
+    for (int i = 0; i < gets.size(); ++i) {
+        client->commandGet( base + "srv/" + gets.at(i).first);
+        QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), i + 1, 3000);
+        QVariant  value = spyGet.at(i).at(0).value<QVariant>();
+        QCOMPARE( value, gets.at(i).second);
+        QCOMPARE( value.isValid(), gets.at(i).second.isValid());
+        QCOMPARE( spyGet.at(i).at(1).toString(), QString( base + "srv/" + gets.at(i).first));
+        QCOMPARE( spyGet.at(i).at(2).toInt(), int( ArnError::Ok));
+    }
+}
+
+
+//// Server error record (no Write right) gives reply2Set with stat and last path
+void  UtNet2::testCommandReply2Err()
+{
+    const QString  base = "/ut/net2/cmd2err/";
+    ArnM::setValue( base + "srv/v", QString("server"));
+    setupConnected( QString(), true, "ro");
+
+    QSignalSpy  spyGet( client, SIGNAL(reply2Get(QVariant,QString,int)));
+    QSignalSpy  spySet( client, SIGNAL(reply2Set(QString,int)));
+
+    client->commandSet( base + "srv/v", "client");
+    QTRY_COMPARE_WITH_TIMEOUT( spySet.count(), 1, 3000);
+    QCOMPARE( spySet.at(0).at(0).toString(), QString( base + "srv/v"));
+    QCOMPARE( spySet.at(0).at(1).toInt(), int( ArnError::OpNotAllowed));
+    QCOMPARE( ArnM::valueString( base + "srv/v"), QString("server"));
+
+    //// Next command is still ok
+    client->commandGet( base + "srv/v");
+    QTRY_COMPARE_WITH_TIMEOUT( spyGet.count(), 1, 3000);
+    QCOMPARE( spyGet.at(0).at(0).value<QVariant>(), QVariant( QString("server")));
+    QCOMPARE( spyGet.at(0).at(2).toInt(), int( ArnError::Ok));
+    QCOMPARE( spySet.count(), 1);
 }
 
 

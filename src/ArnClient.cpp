@@ -768,6 +768,7 @@ void  ArnClient::commandGet( const QString& path)
 {
     Q_D(ArnClient);
 
+    d->_lastCmdPath = path;
     d->_commandMap.clear();
     d->_commandMap.add(ARNRECNAME, "get").add("path", path);
 
@@ -779,8 +780,15 @@ void  ArnClient::commandSet( const QString& path, const QString& data)
 {
     Q_D(ArnClient);
 
+    QByteArray  dataExp = data.toUtf8();
+    // Starting char conflicting with Export-code, also UTF-8 lead byte (>= 0x80), same as arnExport()
+    if (!dataExp.isEmpty() && (qint8( dataExp.at(0)) < 32)) {
+        dataExp.insert( 0, char( Arn::ExportCode::String));  // Stuff String-code at pos 0
+    }
+
+    d->_lastCmdPath = path;
     d->_commandMap.clear();
-    d->_commandMap.add(ARNRECNAME, "set").add("path", path).add("data", data);
+    d->_commandMap.add(ARNRECNAME, "set").add("path", path).add("data", dataExp);
 
     d->_arnNetSync->sendXSMap( d->_commandMap);
 }
@@ -790,6 +798,7 @@ void  ArnClient::commandLs( const QString& path)
 {
     Q_D(ArnClient);
 
+    d->_lastCmdPath = path;
     d->_commandMap.clear();
     d->_commandMap.add(ARNRECNAME, "ls").add("path", path);
 
@@ -1216,13 +1225,41 @@ void  ArnClient::doConnectArnLogic()
 
 void  ArnClient::doReplyRecord( XStringMap& replyMap)
 {
+    Q_D(ArnClient);
+
     QByteArray reply = replyMap.value(0);
+    int  stat = replyMap.value("stat", "0").toInt();
 
     if (reply == "Rget") {
-        emit replyGet( replyMap.valueString("data"), replyMap.valueString("path"));
+        QString  path = replyMap.valueString("path");
+        emit replyGet( replyMap.valueString("data"), path);
+
+        QVariant  value;
+        if ((stat == ArnError::Ok) && (replyMap.value("type") != "N"))
+            value = ArnBasicItem::arnExportToVariant( replyMap.value("data"));
+        emit reply2Get( value, path, stat);
+    }
+    else if (reply == "Rset") {
+        emit reply2Set( replyMap.valueString("path"), stat);
     }
     else if (reply == "Rls") {
-        emit replyLs( makeItemList( replyMap), replyMap.valueString("path"));
+        QString  path = replyMap.valueString("path");
+        QStringList  items = makeItemList( replyMap);
+        emit replyLs( items, path);
+        emit reply2Ls( (stat == ArnError::Ok) ? items : QStringList(), path, stat);
+    }
+    else if (reply == "err") {  // Error instead of a reply, data: "record:<cmd> errTxt:..."
+        QByteArray  data = replyMap.value("data");
+        if (data.startsWith("record:")) {
+            QByteArray  cmd = data.mid( 7, data.indexOf(' ') - 7);
+            if (stat == ArnError::Ok)  stat = ArnError::Undef;  // Should never happen
+            if (cmd == "get")
+                emit reply2Get( QVariant(), d->_lastCmdPath, stat);
+            else if (cmd == "set")
+                emit reply2Set( d->_lastCmdPath, stat);
+            else if (cmd == "ls")
+                emit reply2Ls( QStringList(), d->_lastCmdPath, stat);
+        }
     }
     else if (reply == "Rinfo") {
         int         type = replyMap.value("type", "-1").toInt();

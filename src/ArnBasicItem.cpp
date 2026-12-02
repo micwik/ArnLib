@@ -579,87 +579,15 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
     arnExportDecode( data, code, raw);
 
     switch (Arn::ExportCode::fromInt( code)) {
-    case Arn::ExportCode::Variant: {  // Legacy
-        QVariant  value;
-        QDataStream  stream( data);
-        stream.setVersion( DATASTREAM_VER);
-        quint8  dummy;  // Will get Export-code
-        stream >> dummy >> value;
-        if (stream.status() != QDataStream::Ok) {  // Incomplete or corrupt data
-            errorLog( QString("Import not valid legacy variant data"), ArnError::Undef);
-            return;
-        }
-        setValue( value, ignoreSame, handleData);  // ArnLinkHandle not fully supported for QVariant
-        return;
-    }
-    case Arn::ExportCode::VariantTxt: {
-        int  sepPos = data.indexOf(':', 1);
-        if (sepPos <= 0) {
-            errorLog( QString("Import invalid format text type:"), ArnError::Undef);
-            return;
-        }
-
-        QByteArray  typeName( data.constData() + 1, sepPos - 1);
-        int  type = Arn::metaTypeId( typeName.constData());
-        if (!type) {
-            errorLog( QString("Import unknown text type:") + typeName.constData(),
-                      ArnError::Undef);
-            return;
-        }
-        QVariant  value( QString::fromUtf8( data.constData() + sepPos + 1,
-                                            data.size() - sepPos - 1));
-        if (!Arn::variantConvert( value, type)) {
-            errorLog( QString("Can't' import data type:") + typeName.constData(),
-                      ArnError::Undef);
-            return;
-        }
-
-        setValue( value, ignoreSame, handleData);  // ArnLinkHandle not fully supported for QVariant
-        return;
-    }
+    case Arn::ExportCode::Variant:  // Legacy
+    case Arn::ExportCode::VariantTxt:
     case Arn::ExportCode::VariantBin: {
-        if ((data.size() < 3) || (data.at(2) != DATASTREAM_VER)) {
-            errorLog( QString("Import not same DataStream version"),
-                      ArnError::Undef);
+        QVariant  value;
+        QString  errText;
+        if (!importVariant( code, data, value, errText)) {
+            errorLog( errText, ArnError::Undef);
             return;
         }
-        int  sepPos = data.indexOf(':', 3);
-        if (sepPos <= 0) {
-            errorLog( QString("Import invalid format binary type:"), ArnError::Undef);
-            return;
-        }
-
-        QByteArray  typeName( data.constData() + 3, sepPos - 3);
-        int  type = Arn::metaTypeId( typeName.constData());
-        if (!type) {
-            errorLog( QString("Import unknown binary type:") + typeName.constData(),
-                      ArnError::Undef);
-            return;
-        }
-        void*  valData = Arn::metaTypeCreate( type);
-        if (!valData) {  // E.g. void or no default constructor
-            errorLog( QString("Can't create binary type:") + typeName.constData(),
-                      ArnError::Undef);
-            return;
-        }
-        QDataStream  stream( data);
-        stream.setVersion( DATASTREAM_VER);
-        stream.skipRawData( sepPos + 1);
-        bool isOk = Arn::metaTypeLoad( stream, type, valData);
-        if (!isOk || (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
-            errorLog( QString("Can't' import binary type:") + typeName.constData(),
-                      ArnError::Undef);
-            Arn::metaTypeDestroy( type, valData);
-            return;
-        }
-
-#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
-        QVariant  value( QMetaType( type), valData);
-#else
-        QVariant  value( type, valData);
-#endif
-        Arn::metaTypeDestroy( type, valData);
-
         setValue( value, ignoreSame, handleData);  // ArnLinkHandle not fully supported for QVariant
         return;
     }
@@ -673,6 +601,123 @@ void  ArnBasicItem::arnImport( const QByteArray& data, int ignoreSame, ArnLinkHa
     default:  // Not supported code
         return;
     }
+}
+
+
+bool  ArnBasicItem::importVariant( quint8 code, const QByteArray& data, QVariant& value, QString& errText)
+{
+    switch (Arn::ExportCode::fromInt( code)) {
+    case Arn::ExportCode::Variant: {  // Legacy
+        QDataStream  stream( data);
+        stream.setVersion( DATASTREAM_VER);
+        quint8  dummy;  // Will get Export-code
+        stream >> dummy >> value;
+        if (stream.status() != QDataStream::Ok) {  // Incomplete or corrupt data
+            errText = QString("Import not valid legacy variant data");
+            return false;
+        }
+        return true;
+    }
+    case Arn::ExportCode::VariantTxt: {
+        int  sepPos = data.indexOf(':', 1);
+        if (sepPos <= 0) {
+            errText = QString("Import invalid format text type:");
+            return false;
+        }
+
+        QByteArray  typeName( data.constData() + 1, sepPos - 1);
+        int  type = Arn::metaTypeId( typeName.constData());
+        if (!type) {
+            errText = QString("Import unknown text type:") + typeName.constData();
+            return false;
+        }
+        value = QVariant( QString::fromUtf8( data.constData() + sepPos + 1,
+                                             data.size() - sepPos - 1));
+        if (!Arn::variantConvert( value, type)) {
+            errText = QString("Can't' import data type:") + typeName.constData();
+            return false;
+        }
+        return true;
+    }
+    case Arn::ExportCode::VariantBin: {
+        if ((data.size() < 3) || (data.at(2) != DATASTREAM_VER)) {
+            errText = QString("Import not same DataStream version");
+            return false;
+        }
+        int  sepPos = data.indexOf(':', 3);
+        if (sepPos <= 0) {
+            errText = QString("Import invalid format binary type:");
+            return false;
+        }
+
+        QByteArray  typeName( data.constData() + 3, sepPos - 3);
+        int  type = Arn::metaTypeId( typeName.constData());
+        if (!type) {
+            errText = QString("Import unknown binary type:") + typeName.constData();
+            return false;
+        }
+        void*  valData = Arn::metaTypeCreate( type);
+        if (!valData) {  // E.g. void or no default constructor
+            errText = QString("Can't create binary type:") + typeName.constData();
+            return false;
+        }
+        QDataStream  stream( data);
+        stream.setVersion( DATASTREAM_VER);
+        stream.skipRawData( sepPos + 1);
+        bool isOk = Arn::metaTypeLoad( stream, type, valData);
+        if (!isOk || (stream.status() != QDataStream::Ok)) {  // Also incomplete or corrupt data
+            errText = QString("Can't' import binary type:") + typeName.constData();
+            Arn::metaTypeDestroy( type, valData);
+            return false;
+        }
+
+#if QT_VERSION >= QT_VERSION_CHECK( 6, 0, 0)
+        value = QVariant( QMetaType( type), valData);
+#else
+        value = QVariant( type, valData);
+#endif
+        Arn::metaTypeDestroy( type, valData);
+        return true;
+    }
+    default:
+        errText = QString("Import not a variant export code:") + QString::number( code);
+        return false;
+    }
+}
+
+
+QVariant  ArnBasicItem::arnExportToVariant( const QByteArray& data, bool* isOk)
+{
+    quint8  code;
+    QByteArray  raw;
+    arnExportDecode( data, code, raw);
+
+    QVariant  value;
+    bool  ok = true;
+    switch (Arn::ExportCode::fromInt( code)) {
+    case Arn::ExportCode::Variant:  // Legacy
+    case Arn::ExportCode::VariantTxt:
+    case Arn::ExportCode::VariantBin: {
+        QString  errText;
+        ok = importVariant( code, data, value, errText);
+        if (!ok)
+            value = QVariant();
+        break;
+    }
+    case Arn::ExportCode::ByteArray:
+        value = raw;
+        break;
+    case Arn::ExportCode::String:  // Also normal printable data
+        value = QString::fromUtf8( raw.constData(), raw.size());
+        break;
+    default:  // Not supported code
+        ok = false;
+        break;
+    }
+
+    if (isOk)
+        *isOk = ok;
+    return value;
 }
 
 

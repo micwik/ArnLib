@@ -626,8 +626,33 @@ signals:
 
     //! \cond ADV
     void  replyRecord( Arn::XStringMap& replyMap);
+    //! \deprecated Use reply2Get()
     void  replyGet( const QString& data, const QString& path);
+    //! \deprecated Use reply2Ls()
     void  replyLs( const QStringList& subItems, const QString& path);
+
+    //! Signal emitted for the reply of commandGet()
+    /*! \param[in] value is the decoded value. Invalid if stat is not Ok or the item is Null.
+     *  \param[in] path is the remote path.
+     *  \param[in] stat is the ArnError code, ArnError::Ok if success.
+     *  \note At a server error record the path is the one from the last commandGet(),
+     *        commandSet() or commandLs(). Wait for each reply before sending next command.
+     */
+    void  reply2Get( const QVariant& value, const QString& path, int stat);
+    //! Signal emitted for the reply of commandSet()
+    /*! \param[in] path is the remote path.
+     *  \param[in] stat is the ArnError code, ArnError::Ok if success.
+     *  \note See reply2Get() about server error records.
+     */
+    void  reply2Set( const QString& path, int stat);
+    //! Signal emitted for the reply of commandLs()
+    /*! \param[in] subItems is the list of sub items, folders end with "/".
+     *                      Empty if stat is not Ok.
+     *  \param[in] path is the remote path.
+     *  \param[in] stat is the ArnError code, ArnError::Ok if success.
+     *  \note See reply2Get() about server error records.
+     */
+    void  reply2Ls( const QStringList& subItems, const QString& path, int stat);
     void  replyInfo( int type, const QByteArray& data);
     void  replyVer( const QString& version);
 

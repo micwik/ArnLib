@@ -618,6 +618,7 @@ public:
     bool  sendArnEventLink( ArnEvent* ev);
     void  sendArnEventItem( ArnEvent* ev, bool isAlienThread, bool isLocked = false);
     quint32  localUpdateCount()  const;
+    static QVariant  arnExportToVariant( const QByteArray& data, bool* isOk = arnNullptr);
 
 protected:
     virtual void  arnEvent( QEvent* ev, bool isAlienThread);
@@ -640,6 +641,7 @@ protected:
     void  setValue( const QByteArray& value, int ignoreSame, ArnLinkHandle& handleData);
     void  setValue( const QVariant& value, int ignoreSame, ArnLinkHandle& handleData);
     void  arnImport( const QByteArray& data, int ignoreSame, ArnLinkHandle& handleData);
+    static bool  importVariant( quint8 code, const QByteArray& data, QVariant& value, QString& errText);
     QStringList  childItemsMain()  const;
     void  errorLog( const QString& errText, ArnError err = ArnError::Undef, void* reference = arnNullptr)  const;
 

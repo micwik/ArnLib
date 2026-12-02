@@ -1125,7 +1125,7 @@ void  ArnSync::doCommands()
             _replyMap.add("data", QByteArray("Unknown record:") + command);
         }
 
-        if (command.startsWith('R')) {  // Forward all R-commands
+        if (command.startsWith('R') || (command == "err")) {  // Forward all R-commands and errors
             emit replyRecord( _commandMap);
         }
     }

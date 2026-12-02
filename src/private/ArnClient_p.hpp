@@ -72,6 +72,7 @@ private:
     ArnItem*  _arnMountPoint;
     QList<ArnClient::MountPointSlot*>  _mountPoints;  // Heap slots, address given to ear as reference
     Arn::XStringMap  _commandMap;
+    QString  _lastCmdPath;  // Path of last commandGet/Set/Ls, used for err record
     QString  _id;
     ArnClient::HostAddrPort  _curConnectAP;
     ArnClient::ConnectStat  _connectStat;

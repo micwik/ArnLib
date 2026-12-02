@@ -62,6 +62,7 @@ Done in 4.2
 * Fixed QML XStringMap toMap() not giving a JS object (L44).
 * Fixed session folders left after ArnServerRemote delete with connected clients (L45).
 * Fixed a missing script file and a failed ArnM::saveToFile() reported as success (N13, N14).
+* Added ArnClient signals reply2Get(), reply2Set() and reply2Ls() with decoded value and stat,
 * Many more bug fixes from code reviews, see doc/improve_2026.md.
 
 Done in 4.1
