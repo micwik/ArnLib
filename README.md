@@ -1,4 +1,4 @@
-    Copyright (C) 2010-2022 Michael Wiklund.
+    Copyright (C) 2010-2026 Michael Wiklund.
     All rights reserved.
     Contact: arnlib@wiklunden.se
 
@@ -66,7 +66,7 @@ This is similar to UPNP discovery of units.
 
 * Native support for data validation and double direction pipes (streams).
 
-* Enums, Flags and SubEnunms in code available as text for output and parse.
+* Enums, Flags and SubEnums in code available as text for output and parse.
 
 * Metrics of Arn available in Arn tree.
 
@@ -76,7 +76,7 @@ This is similar to UPNP discovery of units.
 different computers. This division of program modules can be changed and is transparent
 to usage of ArnLib.
 
-* TCP connection can be SSL-encrypted.
+* TCP connection can be SSL-encrypted, with server certificate and man in the middle detection.
 
 * Support for temporary session data objects.
 Optional auto-delete of objects when tcp/ip closes and unique uuid names.
@@ -86,13 +86,13 @@ are available.
 
 * Monitoring of newly created data objects and any mode change.
 
-* Login system, to give access protection and different privileges.
+* Login system, to give access protection and different privileges, protected against password guessing.
 
 * Remote access to Arn sessions, to view and control currently connected clients.
 
 #### Persistent storage
 
-* Optional persistent storage of object in SQLight or in a file.
+* Optional persistent storage of object in SQLite or in a file.
 
 * Support for version control (VCS) of objects stored in files.
 This can be git.
@@ -133,3 +133,7 @@ address and port number.
 
 * Possibility to create a remote generic Qml running environment, comparable to a web browser
   running an arbitrary web application. This is done by ArnBrowser.
+
+#### Quality
+
+* Unit and function tests, about 90 % line coverage of the library.
