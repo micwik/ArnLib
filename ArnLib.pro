@@ -120,7 +120,12 @@ INSTALLS += \
 
 ### Custom target 'doc' in *.pro file
 
-doc.commands = doxygen Doxyfile
+# Qt help generator of the Qt version used, Qt6 has it in libexec and Qt5 in bin
+greaterThan(QT_MAJOR_VERSION, 5): QHG = $$[QT_INSTALL_LIBEXECS]/qhelpgenerator
+else:                             QHG = $$[QT_INSTALL_BINS]/qhelpgenerator
+# CAIRO_DEBUG_PDF: cairo >= 1.17.6 compresses the PDF bounding box, old doxygen can't read it
+!win32: doc.commands = cd $$PWD && (cat Doxyfile; echo QHG_LOCATION = $$QHG) | CAIRO_DEBUG_PDF=1 doxygen -
+else:   doc.commands = doxygen Doxyfile
 doc.depends = FORCE
 QMAKE_EXTRA_TARGETS += doc
 QMAKE_DISTCLEAN += doc/doxy_html/* doc/doxy_html/search/*
