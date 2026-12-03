@@ -313,7 +313,7 @@ uint rand()
 #if QT_VERSION >= QT_VERSION_CHECK( 5, 10, 0)
     return  QRandomGenerator::system()->generate();  // Cryptographically secure (OS source)
 #else
-    return qrand();  // Weak, see doc/improve_2026.md L8
+    return qrand();  // Weak, see doc/int/improve_2026.md L8
 #endif
 
 }

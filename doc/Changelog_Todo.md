@@ -40,7 +40,7 @@ Done in 4.2
 * Cooperative ArnScriptJobs now start when the event loop runs after start().
 * ArnDiscoverRemote::startUseNewServer() can now be called again to restart (L37).
 * Added unit and function tests: ArnUtest1-3, ArnFTest1 and ArnTestAll for all.
-  About 90 % line coverage of the library, see doc/test_coverage.md.
+  About 90 % line coverage of the library, see doc/int/test_coverage.md.
 * Fixed malformed network data reading out of bounds or looping, also before login (C2).
 * Fixed unbounded receive buffer before login (H5).
 * Fixed ArnRpc argument count off by one, reading outside the stack (C3).
@@ -66,7 +66,7 @@ Done in 4.2
 * get from a client never creates a missing path on the server, reply stat is NotFound.
 * Added ArnBasicItem::setDefaultIgnoreSameValue(). The default (also via ArnM) affects existing items
   that have not called setIgnoreSameValue(), it no longer has to be set before any ArnItem is created.
-* Many more bug fixes from code reviews, see doc/improve_2026.md.
+* Many more bug fixes from code reviews, see doc/int/improve_2026.md.
 
 Done in 4.1
 -----------
