@@ -75,6 +75,7 @@ ArnSync::ArnSync( QSslSocket *socket, bool isClientSide, QObject *parent)
     _isConnectStarted = !isClientSide;  // Server start as connection started
     _isConnected      = false;
     _isDemandLogin    = false;
+    _isFreeSync       = false;
     _needEncrypted    = false;
     _remoteVer[0]     = 0;  // Mark not set
     _remoteVer[1]     = 0;
@@ -232,6 +233,8 @@ void  ArnSync::startNormalSync()
 {
     if (_state == State::Normal)  return;  // Already in normal state (has done sync)
 
+    _isFreeSync = false;
+
     // qDebug() << "StartNormalSync:";
     clearNonPipeQueues();
 
@@ -300,6 +303,29 @@ void  ArnSync::startNormalSync()
     setState( State::Normal);
 
     sendNext();
+}
+
+
+//// Client side, sync the free paths while not logged in
+void  ArnSync::startFreeSync()
+{
+    if (_isFreeSync || (_state != State::Login))  return;
+
+    _isFreeSync = true;
+    clearAllQueues();  // Can hold records for other paths, queued before the server permissions were known
+
+    foreach (ArnItemNet* itemNet, _itemNetMap) {
+        if (!isFreePath( (*_toRemotePathCB)( _sessionHandler, itemNet->path())))  continue;
+
+        itemNet->resetDirtyValue();
+        itemNet->resetDirtyMode();
+        itemNet->setIniMaster( false);  // Can be set by an earlier connection, no value is sent now
+        itemNet->setIniSlave( false);
+        _syncQueue.enqueue( itemNet);
+    }
+
+    if (!_isSending)
+        sendNext();
 }
 
 
@@ -1168,8 +1194,13 @@ void  ArnSync::loginToArn( const QString& userName, const QString& passwordHash,
 void  ArnSync::loginToArn()
 {
     //// Client side
-    if (_loginUserName.isEmpty())  return;  // Empty username not valid, do nothing
+    if (_loginUserName.isEmpty()) {  // No login wanted, only use the free paths
+        startFreeSync();
+        return;
+    }
     if (_loginNextSeq != -2)  return;  // Not in correct seq to perform this login step
+
+    _isFreeSync = false;  // Normal sync when login is ok
 
     if (_useSecurityVer >= 2)
         ensureLoginKeyV2();
@@ -1977,6 +2008,7 @@ void  ArnSync::connected()
     _remoteSecurityVerMax = 1;  // Default legacy
     _useSecurityVer       = 1;
     _needEncrypted    = false;
+    _isFreeSync       = false;
     _isPeerVerified   = false;
     _isRemoteRegexWarned = false;
     _dataRemain.clear();  // No leftover partial line from the previous connection
@@ -2340,6 +2372,7 @@ void  ArnSync::atomicOpToFluxQue( int op, const QVariant& arg1, const QVariant& 
 {
     if (!itemNet)  return;
     if (!_isConnectStarted)  return;
+    if (_isFreeSync)  return;  // Free paths are read only
 
     const char*  opStr = ArnAtomicOp::txt().getTxt( op, ArnAtomicOp::NsCom);
     FluxRec*  fluxRec = getFreeFluxRec();
@@ -2443,7 +2476,9 @@ void  ArnSync::sendNext()
     _isSending = false;
 
     if (!_isConnected || !_socket->isValid())  return;
-    if (_state != State::Normal) {
+    // Before login only free paths are synced. Server has only accepted such items, client must have started it
+    bool  isFreeSync = (_state == State::Login) && (!_isClientSide || _isFreeSync);
+    if ((_state != State::Normal) && !isFreeSync) {
         if (_isClosed)
             closeFinal();
         return;

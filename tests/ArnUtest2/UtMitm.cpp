@@ -245,6 +245,19 @@ class UtMitm : public QObject
         QTRY_COMPARE_WITH_TIMEOUT( got, QString("free"), 4000);
     }
 
+    //// The free path /Local/Sys/Legal/ is synced after a failed login, when no login is wanted
+    void  checkFreePathSynced( const QString& name)
+    {
+        const QString  localBase = "/ut/mitm/free/";  // Client and server share the tree, a mount is needed
+        client->loginToArn("", "");
+        QVERIFY( client->addMountPoint( localBase, "/Local/Sys/Legal/"));
+        {
+            ArnItem  item( localBase + name);
+            QTRY_COMPARE_WITH_TIMEOUT( item.toString(), QString("free"), 4000);
+        }
+        ArnM::destroyLinkLocal( localBase);
+    }
+
     //// Login attempt on its own connection, for the login delay tests
     struct Attempt {
         ArnClient*  c = nullptr;
@@ -546,6 +559,7 @@ void  UtMitm::testOwnCertRefusesPlainV1()
     QVERIFY( secErrors >= 1);
     QCOMPARE( mitmErrors, 0);
     checkFreePathReadable("/Local/Sys/Legal/UtMitmFree");
+    checkFreePathSynced("UtMitmFree");
     ArnM::destroyLink("/Local/Sys/Legal/UtMitmFree");
 }
 
@@ -580,6 +594,7 @@ void  UtMitm::testClientMinRefusesV1Server()
     QVERIFY( !connected);
     QVERIFY( loginResults.isEmpty());
     checkFreePathReadable("/Local/Sys/Legal/UtMitmFree2");
+    checkFreePathSynced("UtMitmFree2");
     ArnM::destroyLink("/Local/Sys/Legal/UtMitmFree2");
 }
 

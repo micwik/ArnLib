@@ -199,6 +199,7 @@ private:
     void  doInfoInternal( int infoType, const QByteArray& data = QByteArray());
     void  startLogin();
     void  startNormalSync();
+    void  startFreeSync();
     int  receiveLineLimit()  const;
     void  receiveLineTooLong( int size);
     void  setupItemNet( ArnItemNet* itemNet, uint netId);
@@ -299,6 +300,7 @@ private:
     bool  _isClosed;
     bool  _isClientSide;      // True if this is the client side of the connection
     bool  _isDemandLogin;
+    bool  _isFreeSync;        // Client syncs only the free paths, login is not wanted (empty user name)
     bool  _needEncrypted;
     uint  _remoteVer[2];
     int  _loginNextSeq;

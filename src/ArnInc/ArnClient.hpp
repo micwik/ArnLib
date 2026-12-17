@@ -182,12 +182,18 @@ public:
      *  If a reconnect occurs, usually due to tcp breakage, login process is handled
      *  automatically by ArnLib using the last used login credentials. If this automatical
      *  login is failed, signal loginRequired() is emitted.
+     *
+     *  An empty _userName_ means that no login is wanted, e.g. when the user has canceled
+     *  a login dialog. Then only the freePaths are synced, read only, and the connection
+     *  status remains ConnectStat::Negotiating. This is valid until the next login or
+     *  reconnect, so it must be repeated for each loginRequired().
      *  \param[in] userName
      *  \param[in] password
      *  \param[in] allow is the permissions for the server actions to this client.
      *  \see Arn::Allow
      *  \see loginRequired;
      *  \see loginToArnHashed()
+     *  \see freePaths()
      */
     void  loginToArn( const QString& userName, const QString& password,
                       Arn::Allow allow = Arn::Allow::All);

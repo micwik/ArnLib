@@ -100,6 +100,7 @@ private slots:
     void  testClientNoLocalKey();
     void  testReceiveLineMax();
     void  testGetNoCreate();
+    void  testSyncNoCreate();
     void  testClearArnList();
     void  testMountPointsStable();
     void  testSendNextDeadItems();
@@ -323,6 +324,27 @@ void  UtNet::testGetNoCreate()
     client->commandGet( path);
     QTRY_VERIFY_WITH_TIMEOUT( gotReply, 3000);
     QVERIFY( !ArnM::exist( path));
+}
+
+
+//// H6: sync does not create objects without the Create right
+void  UtNet::testSyncNoCreate()
+{
+    const QString  base = "/ut/net/syncnc/";
+    ArnM::setValue( base + "srv/there", QString("server"));
+    newServer( true, Arn::EncryptPolicy::PreferNo, Arn::Allow::Read | Arn::Allow::Write);
+    startServer();
+    newClient( base);
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+
+    ArnItem  there( base + "cli/there");
+    QTRY_COMPARE_WITH_TIMEOUT( there.toString(), QString("server"), 3000);  // Sync works
+    ArnItem  notThere( base + "cli/notThere");
+    notThere = "client";
+    QTest::qWait( 300);
+    QVERIFY( !ArnM::exist( base + "srv/notThere"));
+    ArnM::destroyLinkLocal( base);
 }
 
 

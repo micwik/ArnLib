@@ -98,6 +98,7 @@ private slots:
     void  testTraffic();
     void  testReadOnlyUser();
     void  testFreePath();
+    void  testFreePathSync();
     void  testLoginKeyRounds();
     void  testSyncMode_data();
     void  testSyncMode();
@@ -457,6 +458,66 @@ void  UtNet2::testFreePath()
     for (int i = 0; i < spyGet.count(); ++i)
         QVERIFY( spyGet.at(i).at(0).toString() != "secret");
     QVERIFY( !isConnected());
+}
+
+
+//// An empty login (cancel) syncs the free paths only, a later login syncs everything
+void  UtNet2::testFreePathSync()
+{
+    const QString  base = "/ut/net2/freesync/";
+    ArnM::setValue( base + "srv/pub/v", QString("public"));
+    ArnM::setValue( base + "srv/pub/num", 1);
+    ArnM::setValue( base + "srv/secret", QString("secret"));
+    newServer( true);
+    server->addFreePath( base + "srv/pub/");
+    server->start( 0, QHostAddress::LocalHost);
+    newClient( base, QString());  // No login
+    ArnItem  early( base + "cli/pub/v");  // Opened before the connection
+    ArnItem  secret( base + "cli/secret");
+    connectClient();
+    QTRY_VERIFY_WITH_TIMEOUT( loginCodes.contains(0), 8000);
+    QTest::qWait( 200);
+    QVERIFY( early.toString().isEmpty());  // Nothing is synced until the choice is made
+
+    client->loginToArn( QString(), QString());
+    QTRY_COMPARE_WITH_TIMEOUT( early.toString(), QString("public"), 3000);
+
+    ArnMonitor  mon;
+    QSignalSpy  spyFound( &mon, SIGNAL(arnChildFound(QString)));
+    QSignalSpy  spyDel( &mon, SIGNAL(arnChildDeleted(QString)));
+    QVERIFY( mon.start( base + "cli/pub/", client));
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 2, 3000);
+    ArnItem  num( base + "cli/pub/num");  // Opened when not logged in
+    QTRY_COMPARE_WITH_TIMEOUT( num.toInt(), 1, 3000);
+
+    ArnM::setValue( base + "srv/pub/num", 2);
+    QTRY_COMPARE_WITH_TIMEOUT( num.toInt(), 2, 3000);
+    ArnM::setValue( base + "srv/pub/new", 3);
+    QTRY_COMPARE_WITH_TIMEOUT( spyFound.count(), 3, 3000);
+    ArnM::destroyLink( base + "srv/pub/new");
+    QTRY_COMPARE_WITH_TIMEOUT( spyDel.count(), 1, 3000);
+
+    //// Read only, and nothing outside the free paths
+    num.setValue( 10);
+    num.addValue( 5);
+    ArnMonitor  monAll;
+    QVERIFY( !monAll.start( base + "cli/", client));
+    QTest::qWait( 300);
+    QCOMPARE( ArnM::valueInt( base + "srv/pub/num"), 2);
+    QVERIFY( secret.toString().isEmpty());
+    QVERIFY( !isConnected());
+
+    //// Login on the same connection
+    client->loginToArn("rw", "pw");
+    QTRY_VERIFY_WITH_TIMEOUT( isConnected(), 8000);
+    QTRY_COMPARE_WITH_TIMEOUT( secret.toString(), QString("secret"), 3000);
+    num.setValue( 20);
+    QTRY_COMPARE_WITH_TIMEOUT( ArnM::valueInt( base + "srv/pub/num"), 20, 3000);
+    ArnM::setValue( base + "srv/pub/v", QString("after"));
+    QTRY_COMPARE_WITH_TIMEOUT( early.toString(), QString("after"), 3000);
+    ArnM::setValue( base + "srv/pub/late", 4);
+    QTRY_VERIFY_WITH_TIMEOUT( !spyFound.isEmpty()
+                              && (spyFound.last().at(0).toString() == base + "cli/pub/late"), 3000);
 }
 
 

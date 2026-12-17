@@ -19,6 +19,11 @@ Minor
 * Converter classes for ArnPipes to other streams (e.g UART, TCP etc).
 * Addition to login a system to "pair" ArnServer and ArnClient.
 
+Done in 4.2.1
+-------------
+* Fixed free paths not synced without login (broken since 2019). An empty user name to
+  ArnClient::loginToArn() now syncs the free paths only. Both client and server need this version.
+
 Done in 4.2
 -----------
 * Adopted to Qt6.9, deprecated Qt APIs replaced by ArnCompat helpers.
